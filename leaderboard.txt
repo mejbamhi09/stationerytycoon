@@ -1,0 +1,4 @@
+zinia|My Stationery Shop|HARD|LOSE|25|10512|2037
+Ayasha|My Stationery Shop|NORMAL|LOSE|25|25855|3560
+MAHI|My Stationery Shop|HARD|LOSE|20|-1295|0
+NAFISA|My Stationery Shop|HARD|LOSE|12|-680|649

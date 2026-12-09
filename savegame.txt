@@ -1,0 +1,69 @@
+STATIONERY_TYCOON_SAVE_V1
+player=NAFISA
+business=My Stationery Shop
+difficulty=HARD
+day=12
+totalDays=25
+goal=35000.0
+money=140.0
+reputation=71.65000000000148
+revenue=33390.0
+profit=5047.5
+marketingToday=0.0
+ITEM|PackagedItem|1009|Notebook|31.5|80.0|60.0|35.0|45
+ITEM|PackagedItem|1010|Pen|4.0|25.0|10.0|4.0|60
+ITEM|PackagedItem|1011|Pencil|2.7|20.0|8.0|3.0|60
+ITEM|PackagedItem|1012|Eraser|1.8|14.0|7.0|2.0|60
+ITEM|DamageableItem|1013|Geometry Box|63.0|240.0|120.0|70.0|60
+ITEM|DamageableItem|1014|Art Paper|8.0|15.0|15.0|8.0|0
+ITEM|DamageableItem|1015|Marker|17.0|30.0|30.0|17.0|0
+ITEM|DamageableItem|1016|Glue|12.0|25.0|25.0|12.0|0
+STAFF|Cashier|mahi|120
+STAFF|SalesAssistant|pavel|150
+STAFF|Manager|hisham|250
+UPGRADE|SHELVES|3
+UPGRADE|COUNTER|3
+UPGRADE|STORAGE|3
+LOAN|5000.0
+REPORT|1|Normal Day - A quiet and normal business day.|34|34|0|0|0|0|131|3537.0|1902.0|8.0|330.0|0.0|1297.0|3807.0|56.8000000000001
+REPORT|2|Power Cut - Dark shop, fewer customers, and you pay Tk 150 for a generator.|33|33|0|0|0|0|108|2426.0|1266.0|0.0|1000.0|0.0|160.0|3323.0|63.40000000000019
+REPORT|3|Heavy Rain - Fewer customers come out and paper gets damp (more damage).|31|30|0|1|0|0|99|2761.0|1482.0|0.0|850.0|0.0|429.0|4424.0|69.10000000000028
+REPORT|4|Normal Day - A quiet and normal business day.|44|39|0|5|0|0|128|3644.0|1900.0|0.0|850.0|0.0|894.0|4308.0|75.4000000000004
+REPORT|5|Normal Day - A quiet and normal business day.|48|44|0|4|0|0|146|5995.0|3061.0|0.0|850.0|0.0|2084.0|5553.0|83.00000000000054
+REPORT|6|Heavy Rain - Fewer customers come out and paper gets damp (more damage).|33|19|0|14|0|0|65|3262.0|1688.0|0.0|850.0|0.0|724.0|7965.0|82.60000000000063
+REPORT|7|Normal Day - A quiet and normal business day.|50|46|0|4|0|0|139|4940.0|2583.0|0.0|850.0|0.0|1507.0|10675.0|90.60000000000078
+REPORT|8|Power Cut - Dark shop, fewer customers, and you pay Tk 150 for a generator.|44|40|0|4|0|0|118|4218.0|2319.0|0.0|970.0|1900.0|-971.0|6173.0|97.4000000000009
+REPORT|9|Heavy Rain - Fewer customers come out and paper gets damp (more damage).|41|14|0|27|0|0|47|1167.0|615.0|0.0|820.0|0.0|-268.0|6520.0|92.10000000000102
+REPORT|10|Book Fair Festival - A fair near your shop brings 40% more customers!|82|4|35|20|23|0|16|880.0|388.0|0.0|820.0|0.0|-328.0|400.0|77.35000000000127
+REPORT|11|Normal Day - A quiet and normal business day.|44|2|34|8|0|0|7|560.0|220.5|0.0|820.0|0.0|-480.5|140.0|71.65000000000148
+LOYALTY|true|7
+REVIEW|Day 10 - Karim (Student): 1 star. Too expensive for me.
+REVIEW|Day 10 - Mim (Office): 1 star. Too expensive for me.
+REVIEW|Day 10 - Nabila (Office): 1 star. Too expensive for me.
+REVIEW|Day 10 - Tanvir (Art Lover): 1 star. The shop was out of stock.
+REVIEW|Day 10 - Arif (Art Lover): 1 star. Too expensive for me.
+REVIEW|Day 10 - Nabila (Art Lover): 1 star. The shop was out of stock.
+REVIEW|Day 10 - Nabila (Student): 1 star. Too crowded, I had to leave.
+REVIEW|Day 10 - Nusrat (Art Lover): 1 star. Too crowded, I had to leave.
+REVIEW|Day 10 - Tania (Student): 1 star. Too crowded, I had to leave.
+REVIEW|Day 10 - Nabila (Office): 1 star. Too crowded, I had to leave.
+REVIEW|Day 11 - Ayesha (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Sumaiya (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Rahim (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Tanvir (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Imran (Art Lover): 1 star. Too expensive for me.
+REVIEW|Day 11 - Arif (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Tania (Art Lover): 1 star. The shop was out of stock.
+REVIEW|Day 11 - Rahim (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Nabila (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Ayesha (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Ayesha (Art Lover): 1 star. The shop was out of stock.
+REVIEW|Day 11 - Tania (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Sumaiya (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Nusrat (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Imran (Office): 1 star. Too expensive for me.
+REVIEW|Day 11 - Tania (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Rafi (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Mim (Student): 1 star. Too expensive for me.
+REVIEW|Day 11 - Imran (Art Lover): 1 star. Too expensive for me.
+REVIEW|Day 11 - Ayesha (Art Lover): 1 star. The shop was out of stock.
