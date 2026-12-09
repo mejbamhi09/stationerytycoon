@@ -1,7 +1,6 @@
 package com.stationerytycoon.gui;
 
 import com.stationerytycoon.exceptions.CorruptSaveException;
-import com.stationerytycoon.exceptions.InvalidOrderException;
 import com.stationerytycoon.game.Difficulty;
 import com.stationerytycoon.game.FileManager;
 import com.stationerytycoon.game.GameManager;
@@ -11,12 +10,14 @@ import javax.swing.*;
 import java.awt.*;
 import java.io.IOException;
 
-/** One JFrame with a CardLayout: only one screen is visible at a time. */
+/** One JFrame with a CardLayout: Menu -> Setup -> Spotlight Loading -> All-in-One Live Shop! */
 public class MainFrame extends JFrame {
 
     public static final String MENU = "MENU";
     public static final String SETUP = "SETUP";
+    public static final String LOADING = "LOADING";
     public static final String DASHBOARD = "DASHBOARD";
+    public static final String SHOP_LIVE = "SHOP_LIVE";
     public static final String REPORT = "REPORT";
     public static final String GAMEOVER = "GAMEOVER";
     public static final String LEADERBOARD = "LEADERBOARD";
@@ -27,7 +28,9 @@ public class MainFrame extends JFrame {
 
     private GameManager game;
 
+    private final LoadingPanel loading;
     private final DashboardPanel dashboard;
+    private final ShopLivePanel shopLive;
     private final ReportPanel report;
     private final GameOverPanel gameOver;
     private final LeaderboardPanel leaderboard;
@@ -35,18 +38,22 @@ public class MainFrame extends JFrame {
     public MainFrame() {
         super("Stationery Tycoon");
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        setSize(1100, 700);
-        setMinimumSize(new Dimension(950, 620));
+        setSize(1140, 730);
+        setMinimumSize(new Dimension(960, 640));
         setLocationRelativeTo(null);
 
+        loading = new LoadingPanel(this);
         dashboard = new DashboardPanel(this);
+        shopLive = new ShopLivePanel(this);
         report = new ReportPanel(this);
         gameOver = new GameOverPanel(this);
         leaderboard = new LeaderboardPanel(this);
 
         root.add(new MenuPanel(this), MENU);
         root.add(new SetupPanel(this), SETUP);
+        root.add(loading, LOADING);
         root.add(dashboard, DASHBOARD);
+        root.add(shopLive, SHOP_LIVE);
         root.add(report, REPORT);
         root.add(gameOver, GAMEOVER);
         root.add(leaderboard, LEADERBOARD);
@@ -77,15 +84,15 @@ public class MainFrame extends JFrame {
 
     public void startNewGame(String player, String business, Difficulty difficulty) {
         game = new GameManager(player, business, difficulty);
-        show(DASHBOARD);
-        Ui.info(this, "Welcome, " + player + "!\nReach Tk " + (int) game.getGoal() + " within "
-                + game.getTotalDays() + " days.\nStart your first morning: check prices and stock, then press OPEN SHOP.");
+        loading.startLoading(business);
+        show(LOADING);
     }
 
     public void loadSavedGame() {
         try {
             game = FileManager.loadGame();
-            show(DASHBOARD);
+            loading.startLoading(game.getBusinessName());
+            show(LOADING);
         } catch (CorruptSaveException e) {
             Ui.error(this, "The save file cannot be used.\n" + e.getMessage());
         } catch (IOException e) {
@@ -93,30 +100,32 @@ public class MainFrame extends JFrame {
         }
     }
 
-    /** Called by the dashboard: open the shop and play the whole day. */
-    public void openShop() {
-        try {
-            DayReport r = game.runDay();
-            report.showReport(r, game);
-            if (!game.isGameOver()) {
-                try {
-                    FileManager.saveGame(game);        // auto-save every night
-                } catch (IOException ignored) {
-                    // the player can still save by hand
-                }
-            }
-            show(REPORT);
-        } catch (InvalidOrderException e) {
-            Ui.error(this, e.getMessage());
-        }
+    /** Called automatically when LoadingPanel finishes 100%. */
+    public void enterLiveGameAfterLoading() {
+        shopLive.startLiveSession(game);
+        show(SHOP_LIVE);
     }
 
+    /** Called when player clicks "Close Day" inside ShopLivePanel. */
+    public void showReportAfterLive(DayReport r) {
+        report.showReport(r, game);
+        if (!game.isGameOver()) {
+            try {
+                FileManager.saveGame(game);
+            } catch (IOException ignored) {
+            }
+        }
+        show(REPORT);
+    }
+
+    /** After viewing Day Report, jump straight back into the live shop for the next day! */
     public void afterReport() {
         if (game.isGameOver()) {
             gameOver.showResult(game);
             show(GAMEOVER);
         } else {
-            show(DASHBOARD);
+            shopLive.startLiveSession(game);
+            show(SHOP_LIVE);
         }
     }
 

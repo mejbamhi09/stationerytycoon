@@ -11,9 +11,55 @@ import java.util.Random;
 
 /**
  * All game rules live here (and in the model classes), never in button code.
- * Flow: morning decisions -> runDay() (open + night) -> DayReport -> next morning.
  */
 public class GameManager {
+
+    /** Visual event record used by ShopLivePanel to animate customers. */
+    public static class LiveEvent {
+        public final String customerName;
+        public final String customerType;
+        public final boolean loyal;
+        public final String itemName;
+        public final boolean bought;
+        public final double amount;
+        public final String failLabel;
+
+        public LiveEvent(String customerName, String customerType, boolean loyal,
+                         String itemName, boolean bought, double amount, String failLabel) {
+            this.customerName = customerName;
+            this.customerType = customerType;
+            this.loyal = loyal;
+            this.itemName = itemName;
+            this.bought = bought;
+            this.amount = amount;
+            this.failLabel = failLabel;
+        }
+    }
+
+    /** Morning pop-up mini decision / special deal. */
+    public static class MorningDeal {
+        public enum Kind { FLASH_BUY, BULK_ORDER, FAIR_SPONSOR, CLEARANCE_LOT }
+
+        public final Kind kind;
+        public final String title;
+        public final String description;
+        public final int itemId;
+        public final int quantity;
+        public final double moneyAmount;
+        public final double repChange;
+        public boolean resolved = false;
+
+        public MorningDeal(Kind kind, String title, String description,
+                           int itemId, int quantity, double moneyAmount, double repChange) {
+            this.kind = kind;
+            this.title = title;
+            this.description = description;
+            this.itemId = itemId;
+            this.quantity = quantity;
+            this.moneyAmount = moneyAmount;
+            this.repChange = repChange;
+        }
+    }
 
     private String playerName;
     private String businessName;
@@ -24,22 +70,25 @@ public class GameManager {
     private double goal;
 
     private double money;
-    private double reputation;      // 0 to 100
+    private double reputation;
     private double totalRevenue;
     private double totalProfit;
-    private double marketingToday;  // marketing money spent this morning
+    private double marketingToday;
 
     private final ShopInventory inventory = new ShopInventory();
     private final ArrayList<Staff> staffList = new ArrayList<>();
     private final ArrayList<Supplier> suppliers = new ArrayList<>();
     private final ArrayList<Customer> todaysCustomers = new ArrayList<>();
+    private final ArrayList<LiveEvent> todaysLiveEvents = new ArrayList<>();
     private final ArrayList<DayReport> history = new ArrayList<>();
     private final ArrayList<String> reviews = new ArrayList<>();
     private final ArrayList<ShopUpgrade> upgrades = new ArrayList<>();
 
-    private Loan loan;                 // null when there is no loan
-    private MarketingCampaign campaign; // null when no campaign runs
+    private Loan loan;
+    private MarketingCampaign campaign;
     private LoyaltyProgram loyalty = new LoyaltyProgram();
+    private MorningDeal currentDeal;
+    private int lastDealDay = 0;
 
     private boolean gameOver;
     private boolean won;
@@ -77,7 +126,7 @@ public class GameManager {
         }
     }
 
-    public void setRandom(Random random) { this.random = random; }   // used by the balance test
+    public void setRandom(Random random) { this.random = random; }
 
     private void createSuppliers() {
         suppliers.add(new Supplier(1, "ABC Stationery", 0.0, 1));
@@ -86,7 +135,139 @@ public class GameManager {
     }
 
     // =====================================================================
-    //  MONEY AND REPUTATION (encapsulated: changed only through checked methods)
+    //  MORNING MINI-DECISION ENGINE
+    // =====================================================================
+
+    public MorningDeal getOrCreateMorningDeal() {
+        if (gameOver || currentDay <= 1) {
+            return null;
+        }
+        if (lastDealDay == currentDay) {
+            return currentDeal;
+        }
+        lastDealDay = currentDay;
+        currentDeal = null;
+
+        if (random.nextDouble() > 0.75) {
+            return null;
+        }
+
+        ArrayList<Item> items = inventory.getItems();
+        if (items.isEmpty()) return null;
+
+        Item randomItem = items.get(random.nextInt(items.size()));
+        int roll = random.nextInt(4);
+
+        if (roll == 0) {
+            int qty = 30;
+            double unitCost = Math.max(2.0, randomItem.getBuyingCost() * 0.60);
+            double totalCost = Math.round(unitCost * qty);
+            currentDeal = new MorningDeal(
+                    MorningDeal.Kind.FLASH_BUY,
+                    "Wholesale Flash Sale!",
+                    "A delivery van has surplus " + randomItem.getItemName() + "!\n"
+                            + "Buy " + qty + " units right now for Tk " + (int) totalCost
+                            + " (40% OFF normal wholesale cost).",
+                    randomItem.getItemId(), qty, totalCost, 0
+            );
+        } else if (roll == 1) {
+            Item bestStocked = randomItem;
+            for (Item it : items) {
+                if (it.getStock() > bestStocked.getStock()) bestStocked = it;
+            }
+            int qty = Math.max(8, Math.min(25, Math.max(10, bestStocked.getStock() - 2)));
+            double payout = Math.round(bestStocked.getMarketPrice() * qty * 1.25);
+            currentDeal = new MorningDeal(
+                    MorningDeal.Kind.BULK_ORDER,
+                    "Urgent School Bulk Order!",
+                    "A local school needs " + qty + " x " + bestStocked.getItemName() + " before class!\n"
+                            + "Deliver from your stock to earn Tk " + (int) payout
+                            + " (+25% bonus) & +3 Reputation.",
+                    bestStocked.getItemId(), qty, payout, 3.0
+            );
+        } else if (roll == 2) {
+            double fee = 450;
+            currentDeal = new MorningDeal(
+                    MorningDeal.Kind.FAIR_SPONSOR,
+                    "Sponsor Student Art Fair?",
+                    "Organizers of the neighborhood Student Fair want " + businessName + " as a sponsor.\n"
+                            + "Pay Tk " + (int) fee + " to boost your shop Reputation by +6!",
+                    -1, 0, fee, 6.0
+            );
+        } else {
+            double lotCost = 0;
+            for (Item it : items) {
+                lotCost += it.getBuyingCost() * 6 * 0.55;
+            }
+            lotCost = Math.max(200, Math.round(lotCost));
+            currentDeal = new MorningDeal(
+                    MorningDeal.Kind.CLEARANCE_LOT,
+                    "Clearance Mystery Lot!",
+                    "A retiring shopkeeper is selling his remaining stock cheap!\n"
+                            + "Get +6 units of EVERY item in your shop for just Tk " + (int) lotCost + ".",
+                    -1, 6, lotCost, 1.0
+            );
+        }
+        return currentDeal;
+    }
+
+    public String acceptMorningDeal() throws InsufficientMoneyException, InvalidOrderException {
+        requireRunning();
+        if (currentDeal == null || currentDeal.resolved) {
+            throw new InvalidOrderException("No active morning offer available.");
+        }
+        MorningDeal d = currentDeal;
+
+        if (d.kind == MorningDeal.Kind.FLASH_BUY) {
+            Item item = inventory.searchItem(d.itemId);
+            if (item == null) throw new InvalidOrderException("Item not found.");
+            spend(d.moneyAmount);
+            item.receiveStock(d.quantity, d.moneyAmount / d.quantity);
+            d.resolved = true;
+            return "Deal accepted! Added " + d.quantity + " x " + item.getItemName() + " to your shelves.";
+
+        } else if (d.kind == MorningDeal.Kind.BULK_ORDER) {
+            Item item = inventory.searchItem(d.itemId);
+            if (item == null || item.getStock() < d.quantity) {
+                throw new InvalidOrderException("Not enough stock! You need " + d.quantity
+                        + " units of " + (item != null ? item.getItemName() : "item")
+                        + " (you have " + (item != null ? item.getStock() : 0) + "). Buy stock first!");
+            }
+            item.sellStock(d.quantity);
+            earn(d.moneyAmount);
+            totalRevenue += d.moneyAmount;
+            changeReputation(d.repChange);
+            d.resolved = true;
+            return "Bulk order delivered! Earned Tk " + Math.round(d.moneyAmount) + " and +3 Reputation!";
+
+        } else if (d.kind == MorningDeal.Kind.FAIR_SPONSOR) {
+            spend(d.moneyAmount);
+            marketingToday += d.moneyAmount;
+            changeReputation(d.repChange);
+            d.resolved = true;
+            return "Sponsored the fair! Your shop reputation jumped by +6!";
+
+        } else {
+            spend(d.moneyAmount);
+            ArrayList<Item> items = inventory.getItems();
+            double perItemCost = (d.moneyAmount / Math.max(1, items.size())) / d.quantity;
+            for (Item it : items) {
+                it.receiveStock(d.quantity, perItemCost);
+            }
+            changeReputation(d.repChange);
+            d.resolved = true;
+            return "Clearance lot bought! Added +" + d.quantity + " units to every item on your shelves.";
+        }
+    }
+
+    public void declineMorningDeal() {
+        if (currentDeal != null) {
+            currentDeal.resolved = true;
+        }
+    }
+
+    // =====================================================================
+    //  MONEY AND REPUTATION
     // =====================================================================
 
     private void spend(double amount) throws InsufficientMoneyException {
@@ -114,7 +295,7 @@ public class GameManager {
     }
 
     // =====================================================================
-    //  MORNING DECISIONS
+    //  SHOP MANAGEMENT ACTIONS
     // =====================================================================
 
     public void setPrice(int itemId, double price) throws InvalidPriceException, InvalidOrderException {
@@ -126,13 +307,11 @@ public class GameManager {
         item.setSellingPrice(price);
     }
 
-    /** Overloaded method 1: buy the default amount (10 units). */
     public double buyStock(int supplierId, int itemId)
             throws InsufficientMoneyException, InvalidOrderException {
         return buyStock(supplierId, itemId, GameConfig.DEFAULT_ORDER);
     }
 
-    /** Overloaded method 2: buy a chosen amount. Returns the money paid. */
     public double buyStock(int supplierId, int itemId, int quantity)
             throws InsufficientMoneyException, InvalidOrderException {
         requireRunning();
@@ -173,7 +352,6 @@ public class GameManager {
         staffList.add(staff);
     }
 
-    /** Firing costs one day of salary (severance). */
     public void fireStaff(int index) throws InsufficientMoneyException, InvalidOrderException {
         requireRunning();
         if (index < 0 || index >= staffList.size()) {
@@ -184,7 +362,6 @@ public class GameManager {
         staffList.remove(index);
     }
 
-    // ---- Feature 2: bank loan ----
     public void takeLoan(double amount) throws LoanException, InvalidOrderException {
         requireRunning();
         if (loan != null && !loan.isRepaid()) {
@@ -213,7 +390,6 @@ public class GameManager {
         }
     }
 
-    // ---- Feature 4: upgrades ----
     public void buyUpgrade(int index) throws InsufficientMoneyException, InvalidOrderException {
         requireRunning();
         if (index < 0 || index >= upgrades.size()) {
@@ -227,7 +403,6 @@ public class GameManager {
         up.levelUp();
     }
 
-    // ---- Marketing ----
     public void startCampaign(int kind) throws InsufficientMoneyException, InvalidOrderException {
         requireRunning();
         if (!MarketingCampaign.isValidKind(kind)) {
@@ -242,7 +417,6 @@ public class GameManager {
         campaign = new MarketingCampaign(kind);
     }
 
-    // ---- Own feature: loyalty club ----
     public void launchLoyaltyProgram() throws InsufficientMoneyException, InvalidOrderException {
         requireRunning();
         if (loyalty.isActive()) {
@@ -254,19 +428,19 @@ public class GameManager {
     }
 
     // =====================================================================
-    //  THE BUSINESS DAY  (open the shop, serve customers, night costs)
+    //  THE BUSINESS DAY (CLASSIC & LIVE MODES)
     // =====================================================================
 
     public DayReport runDay() throws InvalidOrderException {
         requireRunning();
+        todaysLiveEvents.clear();
 
         DailyEvent event = DailyEvent.random(random);
         DayReport report = new DayReport(currentDay, event.getName() + " - " + event.getDescription());
 
-        // ---- who comes today ----
         double traffic = 1 + staffTraffic() + upgradeTraffic()
                 + (campaign != null ? campaign.getTrafficBoost() : 0);
-        double reputationFactor = 0.6 + reputation / 100.0 * 0.8;       // 0.6 .. 1.4
+        double reputationFactor = 0.6 + reputation / 100.0 * 0.8;
         double noise = 0.9 + 0.2 * random.nextDouble();
         int normalCount = (int) Math.round(GameConfig.BASE_CUSTOMERS * reputationFactor
                 * traffic * event.getTrafficMultiplier() * noise);
@@ -275,16 +449,17 @@ public class GameManager {
 
         int capacity = GameConfig.BASE_CAPACITY + staffCapacity() + upgradeCapacity();
 
-        // ---- the shop is open: polymorphism, each customer type decides in its own way ----
         int happySales = 0;
         int position = 0;
         for (Customer customer : todaysCustomers) {
             position++;
+            Item item = customer.chooseItem(inventory.getItems(), random);
             if (position > capacity) {
                 lose(report, LostReason.BUSY, customer);
+                todaysLiveEvents.add(new LiveEvent(customer.getName(), customer.getCustomerType(),
+                        customer.isLoyal(), item.getItemName(), false, 0, "Too Busy!"));
                 continue;
             }
-            Item item = customer.chooseItem(inventory.getItems(), random);
             int wanted = customer.chooseQuantity(random);
             double price = item.getSellingPrice() * (customer.isLoyal() ? 1 - LoyaltyProgram.DISCOUNT : 1);
             double ratio = price / item.getMarketPrice();
@@ -292,27 +467,34 @@ public class GameManager {
 
             if (item.getStock() == 0) {
                 lose(report, LostReason.STOCK, customer);
+                todaysLiveEvents.add(new LiveEvent(customer.getName(), customer.getCustomerType(),
+                        customer.isLoyal(), item.getItemName(), false, 0, "Out of Stock!"));
                 continue;
             }
             if (ratio > tolerance) {
                 lose(report, LostReason.PRICE, customer);
+                todaysLiveEvents.add(new LiveEvent(customer.getName(), customer.getCustomerType(),
+                        customer.isLoyal(), item.getItemName(), false, 0, "Too Expensive!"));
                 continue;
             }
-            // between market price and the tolerance limit the chance to buy falls from 100% to 40%
             if (ratio > 1) {
                 double chance = 1 - (ratio - 1) / (tolerance - 1) * 0.6;
                 if (random.nextDouble() > chance) {
                     lose(report, LostReason.PRICE, customer);
+                    todaysLiveEvents.add(new LiveEvent(customer.getName(), customer.getCustomerType(),
+                            customer.isLoyal(), item.getItemName(), false, 0, "Too Expensive!"));
                     continue;
                 }
             }
             if (ratio < 0.9) {
-                wanted++;     // a cheap price tempts the customer to take one more
+                wanted++;
             }
             int quantity = Math.min(wanted, item.getStock());
             int affordable = (int) Math.floor(customer.getBudget() / price);
             if (affordable < 1) {
                 lose(report, LostReason.BUDGET, customer);
+                todaysLiveEvents.add(new LiveEvent(customer.getName(), customer.getCustomerType(),
+                        customer.isLoyal(), item.getItemName(), false, 0, "Low Budget!"));
                 continue;
             }
             quantity = Math.min(quantity, affordable);
@@ -322,6 +504,8 @@ public class GameManager {
             if (item.sellStock(quantity) && customer.spend(bill)) {
                 earn(bill);
                 report.recordSale(quantity, bill, goodsCost);
+                todaysLiveEvents.add(new LiveEvent(customer.getName(), customer.getCustomerType(),
+                        customer.isLoyal(), item.getItemName(), true, bill, ""));
                 if (ratio <= 1.1) {
                     changeReputation(0.20);
                     happySales++;
@@ -333,7 +517,6 @@ public class GameManager {
         }
         loyalty.addMembers(happySales);
 
-        // ---- night: pay every Payable (rent, electricity, salaries, loan interest) ----
         ArrayList<Payable> bills = new ArrayList<>();
         bills.add(new FixedCost("Shop rent", GameConfig.RENT));
         bills.add(new FixedCost("Electricity", GameConfig.ELECTRICITY));
@@ -343,11 +526,10 @@ public class GameManager {
         }
         for (Payable bill : bills) {
             double amount = bill.getDailyAmount();
-            money -= amount;                       // may go below 0 -> bankrupt
+            money -= amount;
             report.addCost(bill.getPayLabel(), amount);
         }
 
-        // ---- night: risk, damaged stock (polymorphism on Item) ----
         double protection = Math.min(0.9, staffProtection() + upgradeProtection());
         double riskFactor = event.getDamageMultiplier() * (1 - protection);
         for (Item item : inventory.getItems()) {
@@ -358,7 +540,6 @@ public class GameManager {
             }
         }
 
-        // ---- night: event effects ----
         double extra = event.getExtraCost(reputation);
         if (extra > 0) {
             money -= extra;
@@ -378,6 +559,96 @@ public class GameManager {
         report.finish(money, reputation);
         report.setTip(buildTip(report));
         totalRevenue += report.getRevenue();
+        totalProfit += report.getProfit();
+        history.add(report);
+
+        currentDay++;
+        checkGameEnd();
+        return report;
+    }
+
+    /** Called in real-time when a customer pays at the counter in ShopLivePanel. */
+    public boolean processLiveSale(Item item, int quantity, double bill) {
+        if (gameOver || item == null || quantity <= 0) return false;
+        if (item.sellStock(quantity)) {
+            earn(bill);
+            totalRevenue += bill;
+            double ratio = item.getSellingPrice() / item.getMarketPrice();
+            if (ratio <= 1.1) {
+                changeReputation(0.20);
+                loyalty.addMembers(1);
+                if (random.nextInt(4) == 0) {
+                    String name = GameConfig.CUSTOMER_NAMES.get(random.nextInt(GameConfig.CUSTOMER_NAMES.size()));
+                    reviews.add("Day " + currentDay + " - " + name + ": 5 stars. "
+                            + GameConfig.GOOD_REVIEWS.get(random.nextInt(GameConfig.GOOD_REVIEWS.size())));
+                }
+            } else {
+                changeReputation(0.05);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** Called when player clicks "Close Day" (or at 10:00 PM) inside the live shop screen. */
+    public DayReport closeLiveDay(DailyEvent event, int served, int itemsSold, int lost, double salesRevenue, String closeTimeText) {
+        if (event == null) event = DailyEvent.random(random);
+        DayReport report = new DayReport(currentDay, event.getName() + " (Closed at " + closeTimeText + ")");
+        report.setCustomers(served + lost);
+
+        double estimatedGoodsCost = salesRevenue * 0.62;
+        if (served > 0) {
+            double avgBill = salesRevenue / served;
+            double avgCost = estimatedGoodsCost / served;
+            int baseQty = Math.max(1, itemsSold / served);
+            int extraQty = Math.max(0, itemsSold - (baseQty * served));
+            for (int i = 0; i < served; i++) {
+                int q = baseQty + (i < extraQty ? 1 : 0);
+                report.recordSale(q, avgBill, avgCost);
+            }
+        }
+        for (int i = 0; i < lost; i++) {
+            report.recordLost(LostReason.STOCK);
+        }
+
+        ArrayList<Payable> bills = new ArrayList<>();
+        bills.add(new FixedCost("Shop rent", GameConfig.RENT));
+        bills.add(new FixedCost("Electricity", GameConfig.ELECTRICITY));
+        bills.addAll(staffList);
+        if (loan != null) bills.add(loan);
+
+        for (Payable bill : bills) {
+            double amount = bill.getDailyAmount();
+            money -= amount;
+            report.addCost(bill.getPayLabel(), amount);
+        }
+
+        double protection = Math.min(0.9, staffProtection() + upgradeProtection());
+        double riskFactor = event.getDamageMultiplier() * (1 - protection);
+        for (Item item : inventory.getItems()) {
+            double unitCost = item.getBuyingCost();
+            int lostUnits = item.applyDailyRisk(riskFactor, random);
+            if (lostUnits > 0) {
+                report.recordSpoiled(lostUnits, lostUnits * unitCost);
+            }
+        }
+
+        double extra = event.getExtraCost(reputation);
+        if (extra > 0) {
+            money -= extra;
+            report.addCost(event.getName(), extra);
+        }
+        changeReputation(event.getReputationChange(reputation));
+
+        report.setMarketing(marketingToday);
+        marketingToday = 0;
+        if (campaign != null) {
+            campaign.endOfDay();
+            if (campaign.isFinished()) campaign = null;
+        }
+
+        report.finish(money, reputation);
+        report.setTip(buildTip(report));
         totalProfit += report.getProfit();
         history.add(report);
 
@@ -427,7 +698,7 @@ public class GameManager {
 
     private void addReview(boolean good, Customer customer, Item item, LostReason reason) {
         if (good && random.nextInt(3) != 0) {
-            return; // only some happy customers write a review
+            return;
         }
         String text;
         if (good) {
@@ -482,10 +753,6 @@ public class GameManager {
         endReason = reason;
     }
 
-    // =====================================================================
-    //  STAFF / UPGRADE EFFECT TOTALS  (polymorphic calls over Staff list)
-    // =====================================================================
-
     private double staffTraffic() {
         double total = 0;
         for (Staff s : staffList) total += s.getTrafficBonus();
@@ -522,9 +789,13 @@ public class GameManager {
         return total;
     }
 
-    // =====================================================================
-    //  SCORE
-    // =====================================================================
+    public String getShopRank() {
+        double nw = getNetWorth();
+        if (nw >= 25000) return "Stationery Empire";
+        if (nw >= 12000) return "City Book & Art House";
+        if (nw >= 5000)  return "Neighborhood Store";
+        return "Corner Stationery Stall";
+    }
 
     public double getNetWorth() {
         return money - (loan != null ? loan.getRemaining() : 0);
@@ -545,10 +816,6 @@ public class GameManager {
         return null;
     }
 
-    // =====================================================================
-    //  GETTERS  (and setters used only by FileManager when loading)
-    // =====================================================================
-
     public String getPlayerName() { return playerName; }
     public String getBusinessName() { return businessName; }
     public Difficulty getDifficulty() { return difficulty; }
@@ -568,11 +835,11 @@ public class GameManager {
     public ArrayList<DayReport> getHistory() { return history; }
     public ArrayList<String> getReviews() { return reviews; }
     public ArrayList<ShopUpgrade> getUpgrades() { return upgrades; }
+    public ArrayList<LiveEvent> getTodaysLiveEvents() { return todaysLiveEvents; }
     public Loan getLoan() { return loan; }
     public MarketingCampaign getCampaign() { return campaign; }
     public LoyaltyProgram getLoyalty() { return loyalty; }
 
-    /** Used by FileManager. Rebuilds the main numbers from a save file. */
     public void restore(String player, String business, Difficulty diff, int day, int days,
                         double goal, double money, double reputation,
                         double revenue, double profit) {
@@ -590,7 +857,6 @@ public class GameManager {
 
     public double getMarketingToday() { return marketingToday; }
     public void restoreMarketingToday(double amount) { this.marketingToday = Math.max(0, amount); }
-
     public void restoreLoan(Loan loan) { this.loan = loan; }
     public void restoreCampaign(MarketingCampaign campaign) { this.campaign = campaign; }
     public void restoreLoyalty(LoyaltyProgram loyalty) { this.loyalty = loyalty; }

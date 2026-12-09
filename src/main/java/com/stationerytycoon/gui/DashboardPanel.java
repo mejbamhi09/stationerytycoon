@@ -15,15 +15,17 @@ import java.io.IOException;
 import java.util.ArrayList;
 
 /**
- * Screen 3: Main Game Dashboard (the "morning" screen).
- * This class only shows data and sends the player's choices to GameManager.
- * Every rule is checked in the model classes; exceptions are caught here and shown to the player.
+ * Screen 3: Classic Game Dashboard (kept fully compatible with MainFrame).
  */
 public class DashboardPanel extends JPanel {
 
     private final MainFrame frame;
+    private int lastPopupDay = -1;
 
     private final JLabel titleLabel = new JLabel();
+    private final JButton soundButton = new JButton("🔊 Sound: ON");
+    private final JButton dealButton = new JButton("★ Morning Offer!");
+    private final JLabel rankBadge = new JLabel();
     private final JLabel dayLabel = new JLabel();
     private final JLabel moneyLabel = new JLabel();
     private final JLabel debtLabel = new JLabel();
@@ -63,43 +65,111 @@ public class DashboardPanel extends JPanel {
         return frame.getGame();
     }
 
-    // =====================================================================
-    //  BUILD THE SCREEN
-    // =====================================================================
     private JPanel buildTop() {
-        JPanel top = new JPanel(new BorderLayout(0, 6));
+        JPanel top = new JPanel(new BorderLayout(0, 10));
         top.setOpaque(false);
-        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
-        titleLabel.setForeground(Ui.DARK);
-        top.add(titleLabel, BorderLayout.NORTH);
 
-        JPanel info = new JPanel(new GridLayout(2, 4, 12, 4));
-        info.setOpaque(false);
-        for (JLabel l : new JLabel[]{dayLabel, moneyLabel, debtLabel, goalLabel}) {
-            l.setFont(Ui.HEADING);
-        }
-        info.add(dayLabel);
-        info.add(moneyLabel);
-        info.add(debtLabel);
-        info.add(goalLabel);
-        info.add(new JLabel("Reputation"));
-        info.add(reputationBar);
-        info.add(new JLabel("Goal progress"));
-        info.add(goalBar);
+        JPanel headerBar = new JPanel(new BorderLayout());
+        headerBar.setBackground(new Color(33, 47, 90));
+        headerBar.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 21));
+        titleLabel.setForeground(Color.WHITE);
+
+        JPanel rightHeader = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        rightHeader.setOpaque(false);
+
+        soundButton.setFont(new Font("SansSerif", Font.BOLD, 12));
+        soundButton.setBackground(new Color(55, 75, 130));
+        soundButton.setForeground(Color.WHITE);
+        soundButton.setFocusPainted(false);
+        soundButton.addActionListener(e -> {
+            SoundManager.toggleMute();
+            soundButton.setText(SoundManager.isMuted() ? "🔇 Sound: OFF" : "🔊 Sound: ON");
+            if (!SoundManager.isMuted()) SoundManager.playCoin();
+        });
+
+        dealButton.setFont(new Font("SansSerif", Font.BOLD, 13));
+        dealButton.setBackground(new Color(255, 111, 0));
+        dealButton.setForeground(Color.WHITE);
+        dealButton.setFocusPainted(false);
+        dealButton.setVisible(false);
+        dealButton.addActionListener(e -> openMorningDealDialog());
+
+        rankBadge.setFont(new Font("SansSerif", Font.BOLD, 13));
+        rankBadge.setForeground(new Color(33, 47, 90));
+        rankBadge.setBackground(new Color(255, 213, 79));
+        rankBadge.setOpaque(true);
+        rankBadge.setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
+
+        rightHeader.add(soundButton);
+        rightHeader.add(dealButton);
+        rightHeader.add(rankBadge);
+
+        headerBar.add(titleLabel, BorderLayout.WEST);
+        headerBar.add(rightHeader, BorderLayout.EAST);
+        top.add(headerBar, BorderLayout.NORTH);
+
+        JPanel cardsRow = new JPanel(new GridLayout(1, 4, 10, 0));
+        cardsRow.setOpaque(false);
+        cardsRow.add(statCard("CALENDAR", dayLabel, new Color(232, 240, 254), new Color(25, 103, 210)));
+        cardsRow.add(statCard("CASH BALANCE", moneyLabel, new Color(230, 244, 234), new Color(24, 128, 56)));
+        cardsRow.add(statCard("BANK LOAN", debtLabel, new Color(252, 232, 230), new Color(197, 34, 31)));
+        cardsRow.add(statCard("TARGET GOAL", goalLabel, new Color(254, 247, 224), new Color(176, 96, 0)));
+        top.add(cardsRow, BorderLayout.CENTER);
+
+        JPanel barsRow = new JPanel(new GridLayout(1, 2, 14, 0));
+        barsRow.setOpaque(false);
+
         reputationBar.setStringPainted(true);
+        reputationBar.setForeground(new Color(25, 118, 210));
+        reputationBar.setPreferredSize(new Dimension(200, 22));
+
         goalBar.setStringPainted(true);
-        top.add(info, BorderLayout.CENTER);
+        goalBar.setForeground(new Color(46, 125, 50));
+        goalBar.setPreferredSize(new Dimension(200, 22));
+
+        JPanel repBox = new JPanel(new BorderLayout(8, 0));
+        repBox.setOpaque(false);
+        repBox.add(Ui.heading("Reputation:"), BorderLayout.WEST);
+        repBox.add(reputationBar, BorderLayout.CENTER);
+
+        JPanel goalBox = new JPanel(new BorderLayout(8, 0));
+        goalBox.setOpaque(false);
+        goalBox.add(Ui.heading("Goal Progress:"), BorderLayout.WEST);
+        goalBox.add(goalBar, BorderLayout.CENTER);
+
+        barsRow.add(repBox);
+        barsRow.add(goalBox);
+        top.add(barsRow, BorderLayout.SOUTH);
+
         return top;
     }
 
+    private JPanel statCard(String caption, JLabel valueLabel, Color bg, Color accent) {
+        JPanel card = new JPanel(new BorderLayout(0, 2));
+        card.setBackground(bg);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(accent.brighter(), 1),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+        JLabel cap = new JLabel(caption);
+        cap.setFont(new Font("SansSerif", Font.BOLD, 10));
+        cap.setForeground(accent);
+        valueLabel.setFont(new Font("SansSerif", Font.BOLD, 17));
+        valueLabel.setForeground(new Color(30, 35, 45));
+        card.add(cap, BorderLayout.NORTH);
+        card.add(valueLabel, BorderLayout.CENTER);
+        return card;
+    }
+
     private JComponent buildCenter() {
-        // ---- left: items table + item buttons ----
-        itemTable.setRowHeight(26);
+        itemTable.setRowHeight(28);
         itemTable.setFont(Ui.NORMAL);
         itemTable.getTableHeader().setFont(Ui.HEADING);
+        itemTable.getTableHeader().setBackground(new Color(230, 235, 245));
         itemTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         itemTable.getColumnModel().getColumn(0).setPreferredWidth(45);
-        itemTable.getColumnModel().getColumn(1).setPreferredWidth(110);
+        itemTable.getColumnModel().getColumn(1).setPreferredWidth(115);
         itemTable.getColumnModel().getColumn(2).setPreferredWidth(100);
         itemTable.getColumnModel().getColumn(3).setCellRenderer(new LowStockRenderer());
 
@@ -115,13 +185,13 @@ public class DashboardPanel extends JPanel {
         left.add(new JScrollPane(itemTable), BorderLayout.CENTER);
         left.add(itemButtons, BorderLayout.SOUTH);
 
-        // ---- right: tabs ----
         JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(Ui.HEADING);
         tabs.addTab("Staff", buildStaffTab());
         tabs.addTab("Upgrades", buildUpgradeTab());
         tabs.addTab("Bank & Ads", buildBankTab());
         tabs.addTab("Reviews", new JScrollPane(reviewArea));
-        tabs.setPreferredSize(new Dimension(380, 300));
+        tabs.setPreferredSize(new Dimension(390, 300));
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, tabs);
         split.setResizeWeight(0.62);
@@ -187,26 +257,24 @@ public class DashboardPanel extends JPanel {
         return b;
     }
 
-    // =====================================================================
-    //  SHOW DATA
-    // =====================================================================
     public void refresh() {
         GameManager g = game();
         if (g == null) {
             return;
         }
-        titleLabel.setText(g.getBusinessName() + "  -  owner " + g.getPlayerName());
-        dayLabel.setText("Day " + g.getCurrentDay() + " of " + g.getTotalDays());
-        moneyLabel.setText(String.format("Money: Tk %,.0f", g.getMoney()));
+        titleLabel.setText(g.getBusinessName() + "  •  Owner: " + g.getPlayerName());
+        rankBadge.setText("★ " + g.getShopRank().toUpperCase());
+        dayLabel.setText("Day " + g.getCurrentDay() + " / " + g.getTotalDays());
+        moneyLabel.setText(String.format("Tk %,.0f", g.getMoney()));
         Loan loan = g.getLoan();
-        debtLabel.setText(loan == null ? "Loan: none" : String.format("Loan: Tk %,.0f", loan.getRemaining()));
-        goalLabel.setText(String.format("Goal: Tk %,.0f", g.getGoal()));
+        debtLabel.setText(loan == null ? "None" : String.format("Tk %,.0f", loan.getRemaining()));
+        goalLabel.setText(String.format("Tk %,.0f", g.getGoal()));
 
         reputationBar.setValue((int) Math.round(g.getReputation()));
         reputationBar.setString(Math.round(g.getReputation()) + " / 100");
         int pct = (int) Math.max(0, Math.min(100, g.getNetWorth() / g.getGoal() * 100));
         goalBar.setValue(pct);
-        goalBar.setString(pct + "%  (money - loan)");
+        goalBar.setString(pct + "%  (Net Worth)");
 
         itemModel.setRowCount(0);
         for (Item item : g.getInventory().getItems()) {
@@ -241,9 +309,50 @@ public class DashboardPanel extends JPanel {
         }
         reviewArea.setText(sb.length() == 0 ? "No reviews yet. Open the shop first." : sb.toString());
         reviewArea.setCaretPosition(0);
+
+        GameManager.MorningDeal deal = g.getOrCreateMorningDeal();
+        boolean hasActiveDeal = (deal != null && !deal.resolved);
+        dealButton.setVisible(hasActiveDeal);
+        if (hasActiveDeal) {
+            dealButton.setText("★ " + deal.title);
+            if (lastPopupDay != g.getCurrentDay()) {
+                lastPopupDay = g.getCurrentDay();
+                SwingUtilities.invokeLater(this::openMorningDealDialog);
+            }
+        }
     }
 
-    /** Stock numbers of 10 or less are shown in red. */
+    private void openMorningDealDialog() {
+        GameManager.MorningDeal deal = game().getOrCreateMorningDeal();
+        if (deal == null || deal.resolved) return;
+
+        Object[] options = {"Accept Offer", "Check Stock First", "Decline"};
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                deal.description,
+                "Morning Decision — " + deal.title,
+                JOptionPane.YES_NO_CANCEL_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+
+        if (choice == 0) {
+            try {
+                String result = game().acceptMorningDeal();
+                SoundManager.playCash();
+                refresh();
+                Ui.info(this, result);
+            } catch (InsufficientMoneyException | InvalidOrderException e) {
+                Ui.error(this, e.getMessage());
+            }
+        } else if (choice == 2) {
+            game().declineMorningDeal();
+            refresh();
+        }
+    }
+
     private static class LowStockRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
@@ -256,9 +365,6 @@ public class DashboardPanel extends JPanel {
         }
     }
 
-    // =====================================================================
-    //  BUTTON ACTIONS (all rules are in GameManager; here we only catch problems)
-    // =====================================================================
     private Item selectedItem() {
         int row = itemTable.getSelectedRow();
         if (row < 0) {
@@ -314,7 +420,8 @@ public class DashboardPanel extends JPanel {
         try {
             int quantity = Integer.parseInt(quantityField.getText().trim());
             Supplier s = (Supplier) supplierBox.getSelectedItem();
-            double paid = game().buyStock(s.getSupplierId(), item.getItemId(), quantity);   // chosen amount
+            double paid = game().buyStock(s.getSupplierId(), item.getItemId(), quantity);
+            SoundManager.playCoin();
             refresh();
             Ui.info(this, String.format("Bought %d x %s. Paid Tk %.2f.", quantity, item.getItemName(), paid));
         } catch (NumberFormatException e) {
@@ -328,7 +435,8 @@ public class DashboardPanel extends JPanel {
         Item item = selectedItem();
         if (item == null) return;
         try {
-            double paid = game().buyStock(1, item.getItemId());   // default amount from ABC Stationery
+            double paid = game().buyStock(1, item.getItemId());
+            SoundManager.playCoin();
             refresh();
             Ui.info(this, String.format("Bought %d x %s from ABC Stationery. Paid Tk %.2f.",
                     GameConfig.DEFAULT_ORDER, item.getItemName(), paid));
@@ -365,6 +473,7 @@ public class DashboardPanel extends JPanel {
         }
         try {
             game().hireStaff(staff);
+            SoundManager.playCoin();
             refresh();
         } catch (InsufficientMoneyException | InvalidOrderException e) {
             Ui.error(this, e.getMessage());
@@ -407,6 +516,7 @@ public class DashboardPanel extends JPanel {
         }
         try {
             game().buyUpgrade(index);
+            SoundManager.playCoin();
             refresh();
         } catch (InsufficientMoneyException | InvalidOrderException e) {
             Ui.error(this, e.getMessage());
@@ -419,6 +529,7 @@ public class DashboardPanel extends JPanel {
         if (input == null) return;
         try {
             game().takeLoan(Double.parseDouble(input.trim()));
+            SoundManager.playCash();
             refresh();
         } catch (NumberFormatException e) {
             Ui.error(this, "Please type a number, for example 3000");
@@ -438,6 +549,7 @@ public class DashboardPanel extends JPanel {
         if (input == null) return;
         try {
             game().repayLoan(Double.parseDouble(input.trim()));
+            SoundManager.playCoin();
             refresh();
         } catch (NumberFormatException e) {
             Ui.error(this, "Please type a number, for example 1000");
@@ -454,6 +566,7 @@ public class DashboardPanel extends JPanel {
         }
         try {
             game().startCampaign(kind);
+            SoundManager.playCoin();
             refresh();
         } catch (InsufficientMoneyException | InvalidOrderException e) {
             Ui.error(this, e.getMessage());
@@ -467,6 +580,7 @@ public class DashboardPanel extends JPanel {
         }
         try {
             game().launchLoyaltyProgram();
+            SoundManager.playCoin();
             refresh();
         } catch (InsufficientMoneyException | InvalidOrderException e) {
             Ui.error(this, e.getMessage());
@@ -540,7 +654,7 @@ public class DashboardPanel extends JPanel {
             message += "\n\nWarning: these items are OUT OF STOCK:" + empty;
         }
         if (Ui.confirm(this, message)) {
-            frame.openShop();
+            frame.enterLiveGameAfterLoading();
         }
     }
 }
