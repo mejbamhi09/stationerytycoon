@@ -1,33 +1,33 @@
 STATIONERY_TYCOON_SAVE_V1
-player=mahi
+player=MAHI
 business=My Stationery Shop
 difficulty=NORMAL
-day=4
+day=2
 totalDays=25
 goal=36000.0
-money=13167.0
-reputation=65.10000000000012
-revenue=2337.0
-profit=548.1200000000008
+money=16617.0
+reputation=62.500000000000114
+revenue=5857.0
+profit=1953.6600000000044
 marketingToday=0.0
-ITEM|PackagedItem|1001|Notebook|35.0|60.0|60.0|35.0|25
-ITEM|PackagedItem|1002|Pen|4.0|10.0|10.0|4.0|74
-ITEM|PackagedItem|1003|Pencil|3.0|8.0|8.0|3.0|51
-ITEM|PackagedItem|1004|Eraser|2.0|7.0|7.0|2.0|35
-ITEM|DamageableItem|1005|Geometry Box|70.0|120.0|120.0|70.0|6
-ITEM|DamageableItem|1006|Art Paper|8.0|15.0|15.0|8.0|34
-ITEM|DamageableItem|1007|Marker|17.0|30.0|30.0|17.0|21
-ITEM|DamageableItem|1008|Glue|12.0|25.0|25.0|12.0|14
-UPGRADE|SHELVES|0
-UPGRADE|COUNTER|0
+ITEM|PackagedItem|1|Ballpoint Pen|8.547169811320753|10.0|10.0|12.0|104
+ITEM|PackagedItem|2|HB Pencil|5.0|8.0|8.0|10.0|46
+ITEM|DamageableItem|3|Exercise Notebook|22.0|35.0|35.0|40.0|20
+ITEM|PackagedItem|4|Eraser & Sharpener|8.0|15.0|15.0|18.0|30
+ITEM|DamageableItem|5|A4 Paper Ream|260.0|350.0|350.0|380.0|1
+ITEM|DamageableItem|6|Color Marker Set|55.0|85.0|85.0|95.0|5
 UPGRADE|STORAGE|0
-REPORT|1|Power Cut (Closed at 09:12 AM (MORNING))|0|0|0|0|0|0|0|0.0|0.0|123.0|400.0|0.0|-523.0|9600.0|50.0
-REPORT|2|Heavy Rain (Closed at 10:00 PM (NIGHT))|43|43|0|0|0|0|61|2336.9999999999995|1448.9399999999991|127.0|250.0|0.0|511.0600000000004|13417.0|65.10000000000012
-REPORT|3|Heavy Rain (Closed at 10:00 PM (NIGHT))|43|43|0|0|0|0|61|2336.9999999999995|1448.9399999999991|78.0|250.0|0.0|560.0600000000004|13167.0|65.10000000000012
+UPGRADE|COUNTER|0
+UPGRADE|COMFORT|0
+UPGRADE|ELECTRONICS|0
+REPORT|1|Normal Day (Closed at 07:38 PM (EVENING))|40|40|0|0|0|0|60|5857.000000000005|3631.34|22.0|250.0|0.0|1953.6600000000044|16617.0|62.500000000000114
 LOYALTY|false|0
-REVIEW|Day 2 - Ayesha: 5 stars. Fair price and fast service!
-REVIEW|Day 2 - Tanvir: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Sumaiya: 5 stars. Everything I needed was here.
-REVIEW|Day 2 - Sakib: 5 stars. Everything I needed was here.
-REVIEW|Day 2 - Mim: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Nabila: 5 stars. Everything I needed was here.
+REVIEW|Day 1 - Farhana: 5 stars. Friendly shop, I will come again.
+REVIEW|Day 1 - Mim: 5 stars. Good quality stationery.
+REVIEW|Day 1 - Nabila: 5 stars. Good quality stationery.
+REVIEW|Day 1 - Tania: 5 stars. Great deals today!
+REVIEW|Day 1 - Farhana: 5 stars. Good quality stationery.
+REVIEW|Day 1 - Tania: 5 stars. Everything I needed was here.
+REVIEW|Day 1 - Karim: 5 stars. Everything I needed was here.
+REVIEW|Day 1 - Rahim: 5 stars. Fair price and fast service!
+REVIEW|Day 1 - Farhana: 5 stars. Friendly shop, I will come again.

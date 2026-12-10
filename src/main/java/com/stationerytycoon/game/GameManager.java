@@ -36,6 +36,34 @@ public class GameManager {
         }
     }
 
+    /** Extra stationery items available to shop & unlock from the Wholesale Godown. */
+    public static class GodownProduct {
+        public final int itemId;
+        public final String name;
+        public final String category;
+        public final boolean damageable;
+        public final double unitCost;
+        public final double marketPrice;
+        public final double maxPrice;
+        public final int initialBundleQty;
+
+        public GodownProduct(int itemId, String name, String category, boolean damageable,
+                             double unitCost, double marketPrice, double maxPrice, int initialBundleQty) {
+            this.itemId = itemId;
+            this.name = name;
+            this.category = category;
+            this.damageable = damageable;
+            this.unitCost = unitCost;
+            this.marketPrice = marketPrice;
+            this.maxPrice = maxPrice;
+            this.initialBundleQty = initialBundleQty;
+        }
+
+        public double getBundleTotalCost() {
+            return Math.round(unitCost * initialBundleQty);
+        }
+    }
+
     /** Morning pop-up mini decision / special deal. */
     public static class MorningDeal {
         public enum Kind { FLASH_BUY, BULK_ORDER, FAIR_SPONSOR, CLEARANCE_LOT }
@@ -78,6 +106,7 @@ public class GameManager {
     private final ShopInventory inventory = new ShopInventory();
     private final ArrayList<Staff> staffList = new ArrayList<>();
     private final ArrayList<Supplier> suppliers = new ArrayList<>();
+    private final ArrayList<GodownProduct> godownCatalog = new ArrayList<>();
     private final ArrayList<Customer> todaysCustomers = new ArrayList<>();
     private final ArrayList<LiveEvent> todaysLiveEvents = new ArrayList<>();
     private final ArrayList<DayReport> history = new ArrayList<>();
@@ -108,6 +137,7 @@ public class GameManager {
         this.reputation = 50;
         inventory.loadStartingItems();
         createSuppliers();
+        createGodownCatalog();
         for (ShopUpgrade.Type type : ShopUpgrade.Type.values()) {
             upgrades.add(new ShopUpgrade(type));
         }
@@ -121,6 +151,7 @@ public class GameManager {
         this.currentDay = 1;
         this.totalDays = GameConfig.TOTAL_DAYS;
         createSuppliers();
+        createGodownCatalog();
         for (ShopUpgrade.Type type : ShopUpgrade.Type.values()) {
             upgrades.add(new ShopUpgrade(type));
         }
@@ -132,6 +163,57 @@ public class GameManager {
         suppliers.add(new Supplier(1, "ABC Stationery", 0.0, 1));
         suppliers.add(new Supplier(2, "Dhaka Paper House", 0.05, 20));
         suppliers.add(new Supplier(3, "Modern Wholesale", 0.10, 60));
+    }
+
+    private void createGodownCatalog() {
+        godownCatalog.clear();
+        godownCatalog.add(new GodownProduct(7, "Geometry Box", "School", false, 65, 95, 110, 15));
+        godownCatalog.add(new GodownProduct(8, "Sticky Notes Pack", "Office", true, 25, 40, 48, 25));
+        godownCatalog.add(new GodownProduct(9, "Heavy Duty Stapler", "Office", false, 110, 165, 190, 12));
+        godownCatalog.add(new GodownProduct(10, "A4 Artist Sketchbook", "Art", true, 85, 130, 150, 15));
+        godownCatalog.add(new GodownProduct(11, "Watercolor Paint Set", "Art", true, 120, 180, 210, 12));
+        godownCatalog.add(new GodownProduct(12, "Luxury Fountain Pen", "Premium", false, 160, 240, 280, 10));
+        godownCatalog.add(new GodownProduct(13, "Scientific Calculator", "Electronics", false, 480, 680, 760, 6));
+        godownCatalog.add(new GodownProduct(14, "Student School Backpack", "Bags", true, 550, 820, 920, 5));
+    }
+
+    public ArrayList<GodownProduct> getGodownCatalog() {
+        return godownCatalog;
+    }
+
+    /** Buys the initial wholesale bundle from the Godown and adds the new item to the player's shop! */
+    public String addProductFromGodown(int itemId) throws InsufficientMoneyException, InvalidOrderException {
+        requireRunning();
+        if (inventory.hasItem(itemId)) {
+            throw new InvalidOrderException("This item is already in your shop! Restock it from Stock & Prices.");
+        }
+        GodownProduct target = null;
+        for (GodownProduct gp : godownCatalog) {
+            if (gp.itemId == itemId) {
+                target = gp;
+                break;
+            }
+        }
+        if (target == null) {
+            throw new InvalidOrderException("Godown product not found.");
+        }
+
+        double totalCost = target.getBundleTotalCost();
+        spend(totalCost);
+
+        Item newItem;
+        if (target.damageable) {
+            newItem = new DamageableItem(target.itemId, target.name, target.unitCost,
+                    target.marketPrice, target.marketPrice, target.maxPrice, target.initialBundleQty);
+        } else {
+            newItem = new PackagedItem(target.itemId, target.name, target.unitCost,
+                    target.marketPrice, target.marketPrice, target.maxPrice, target.initialBundleQty);
+        }
+        inventory.addItem(newItem);
+        changeReputation(0.5);
+
+        return "Added " + target.name + " (" + target.initialBundleQty + " units) to your shop for Tk "
+                + Math.round(totalCost) + "! You can now restock it anytime from Stock & Prices.";
     }
 
     // =====================================================================
@@ -288,7 +370,6 @@ public class GameManager {
         reputation = Math.max(0, Math.min(100, reputation + change));
     }
 
-    /** Used by live events (catching shoplifters, milestone rewards, theft loss). */
     public void applyLiveEventAdjustment(double moneyDelta, double repDelta) {
         if (moneyDelta >= 0) {
             money += moneyDelta;
@@ -584,7 +665,6 @@ public class GameManager {
         return report;
     }
 
-    /** Called in real-time when a customer pays at the counter in ShopLivePanel. */
     public boolean processLiveSale(Item item, int quantity, double bill) {
         if (gameOver || item == null || quantity <= 0) return false;
         if (item.sellStock(quantity)) {
@@ -607,7 +687,6 @@ public class GameManager {
         return false;
     }
 
-    /** Called when player clicks "Close Day" (or at 10:00 PM) inside the live shop screen. */
     public DayReport closeLiveDay(DailyEvent event, int served, int itemsSold, int lost, double salesRevenue, String closeTimeText) {
         if (event == null) event = DailyEvent.random(random);
         DayReport report = new DayReport(currentDay, event.getName() + " (Closed at " + closeTimeText + ")");

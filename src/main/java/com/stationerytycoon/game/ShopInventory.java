@@ -6,22 +6,21 @@ import com.stationerytycoon.model.PackagedItem;
 
 import java.util.ArrayList;
 
-/** The list of items the shop sells. */
+/**
+ * Holds all stationery items currently unlocked and sold in the player's shop.
+ */
 public class ShopInventory {
 
     private final ArrayList<Item> items = new ArrayList<>();
 
-    /** Fills the shelves of a brand-new shop: 4 packaged + 4 damageable items. */
     public void loadStartingItems() {
         items.clear();
-        items.add(new PackagedItem("Notebook", 35, 60, 40));
-        items.add(new PackagedItem("Pen", 4, 10, 80));
-        items.add(new PackagedItem("Pencil", 3, 8, 60));
-        items.add(new PackagedItem("Eraser", 2, 7, 40));
-        items.add(new DamageableItem("Geometry Box", 70, 120, 15));
-        items.add(new DamageableItem("Art Paper", 8, 15, 50));
-        items.add(new DamageableItem("Marker", 17, 30, 30));
-        items.add(new DamageableItem("Glue", 12, 25, 25));
+        items.add(new PackagedItem(1, "Ballpoint Pen", 6, 10, 10, 12, 60));
+        items.add(new PackagedItem(2, "HB Pencil", 5, 8, 8, 10, 50));
+        items.add(new DamageableItem(3, "Exercise Notebook", 22, 35, 35, 40, 35));
+        items.add(new PackagedItem(4, "Eraser & Sharpener", 8, 15, 15, 18, 40));
+        items.add(new DamageableItem(5, "A4 Paper Ream", 260, 350, 350, 380, 12));
+        items.add(new DamageableItem(6, "Color Marker Set", 55, 85, 85, 95, 20));
     }
 
     public ArrayList<Item> getItems() {
@@ -29,9 +28,13 @@ public class ShopInventory {
     }
 
     public void addItem(Item item) {
-        if (item != null) {
+        if (item != null && searchItem(item.getItemId()) == null) {
             items.add(item);
         }
+    }
+
+    public boolean hasItem(int itemId) {
+        return searchItem(itemId) != null;
     }
 
     public Item searchItem(int itemId) {
@@ -44,27 +47,13 @@ public class ShopInventory {
     }
 
     public Item searchItem(String name) {
+        if (name == null) return null;
+        String query = name.trim().toLowerCase();
         for (Item item : items) {
-            if (item.getItemName().equalsIgnoreCase(name)) {
+            if (item.getItemName().toLowerCase().contains(query)) {
                 return item;
             }
         }
         return null;
-    }
-
-    public double calculateInventoryValue() {
-        double total = 0;
-        for (Item item : items) {
-            total += item.getBuyingCost() * item.getStock();
-        }
-        return total;
-    }
-
-    public int getTotalStock() {
-        int total = 0;
-        for (Item item : items) {
-            total += item.getStock();
-        }
-        return total;
     }
 }

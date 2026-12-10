@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Rich 2D Tycoon Shop Screen with Installable Stationery Electronics Corner
- * (Photocopy Machine, Color Printer & Scanner, Laminator, Spiral Binder & PC)!
+ * Rich 2D Tycoon Shop Screen with Installable Electronics Corner
+ * AND Wholesale Godown Catalog to shop & unlock new products!
  */
 public class ShopLivePanel extends JPanel {
 
@@ -250,39 +250,40 @@ public class ShopLivePanel extends JPanel {
     //  BOTTOM IN-GAME TYCOON ACTION DOCK
     // =====================================================================
     private JPanel buildBottomActionDock() {
-        JPanel dock = new JPanel(new BorderLayout(10, 0));
+        JPanel dock = new JPanel(new BorderLayout(8, 0));
         dock.setBackground(new Color(38, 46, 68));
         dock.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         actions.setOpaque(false);
 
-        actions.add(dockBtn("📦 Stock & Prices", new Color(25, 118, 210), e -> openStockAndPriceDialog()));
-        actions.add(dockBtn("🖨 Upgrades & Tech", new Color(142, 36, 170), e -> openUpgradesDialog()));
-        actions.add(dockBtn("👥 Staff & Bank", new Color(0, 137, 123), e -> openStaffAndBankDialog()));
-        actions.add(dockBtn("💾 Save", new Color(84, 110, 122), e -> saveGame()));
-        actions.add(dockBtn("🏠 Menu", new Color(90, 70, 70), e -> {
+        actions.add(dockBtn("📦 Stock & Prices", new Color(25, 118, 210), 146, e -> openStockAndPriceDialog()));
+        actions.add(dockBtn("🏭 Wholesale Godown", new Color(216, 67, 21), 166, e -> openGodownDialog()));
+        actions.add(dockBtn("🖨 Upgrades & Tech", new Color(142, 36, 170), 152, e -> openUpgradesDialog()));
+        actions.add(dockBtn("👥 Staff & Bank", new Color(0, 137, 123), 134, e -> openStaffAndBankDialog()));
+        actions.add(dockBtn("💾 Save", new Color(84, 110, 122), 82, e -> saveGame()));
+        actions.add(dockBtn("🏠 Menu", new Color(90, 70, 70), 84, e -> {
             if (Ui.confirm(this, "Return to Main Menu? Save your game first!")) {
                 timer.stop();
                 frame.show(MainFrame.MENU);
             }
         }));
 
-        JButton closeDayBtn = Ui.bigButton("🌙 Close Day & View Report >>", new Color(230, 81, 0), e -> closeCurrentDay(false));
-        closeDayBtn.setPreferredSize(new Dimension(265, 40));
+        JButton closeDayBtn = Ui.bigButton("🌙 Close Day >>", new Color(230, 81, 0), e -> closeCurrentDay(false));
+        closeDayBtn.setPreferredSize(new Dimension(175, 40));
 
         dock.add(actions, BorderLayout.WEST);
         dock.add(closeDayBtn, BorderLayout.EAST);
         return dock;
     }
 
-    private JButton dockBtn(String text, Color bg, java.awt.event.ActionListener action) {
+    private JButton dockBtn(String text, Color bg, int width, java.awt.event.ActionListener action) {
         JButton b = new JButton(text);
-        b.setFont(new Font("SansSerif", Font.BOLD, 13));
+        b.setFont(new Font("SansSerif", Font.BOLD, 12));
         b.setBackground(bg);
         b.setForeground(Color.WHITE);
         b.setFocusPainted(false);
-        b.setPreferredSize(new Dimension(152, 40));
+        b.setPreferredSize(new Dimension(width, 40));
         b.addActionListener(action);
         return b;
     }
@@ -452,7 +453,6 @@ public class ShopLivePanel extends JPanel {
                 if (cp.life <= 0 || cp.y > canvas.getHeight()) confIt.remove();
             }
 
-            // Passing Cars on the Street
             carCooldown--;
             if (carCooldown <= 0 && streetCars.size() < 2) {
                 boolean down = random.nextBoolean();
@@ -467,7 +467,6 @@ public class ShopLivePanel extends JPanel {
                 if (sc.y < 30 || sc.y > canvas.getHeight() + 50) carIt.remove();
             }
 
-            // Sidewalk Passersby
             passerbyCooldown--;
             if (passerbyCooldown <= 0 && passersby.size() < 6) {
                 boolean fromTop = random.nextBoolean();
@@ -492,7 +491,6 @@ public class ShopLivePanel extends JPanel {
                 }
             }
 
-            // Regular Customer Spawner
             spawnCooldown--;
             if (spawnCooldown <= 0 && activeCustomers.size() < 14) {
                 activeCustomers.add(new AnimatedCustomer(random, null, null));
@@ -504,7 +502,6 @@ public class ShopLivePanel extends JPanel {
                 spawnCooldown = Math.max(16, baseDelay + random.nextInt(14));
             }
 
-            // Shoplifter Event
             if (activeThief == null) {
                 thiefCooldown--;
                 if (thiefCooldown <= 0) {
@@ -597,7 +594,7 @@ public class ShopLivePanel extends JPanel {
         liveItemsSold++;
         liveSalesToday += fee;
         c.hasShoppingBag = true;
-        c.willBuy = false; // Paid directly at the Electronics Corner!
+        c.willBuy = false;
         floatingTexts.add(new FloatingText("🖨 " + serviceLabel, c.x, c.y - 38, new Color(0, 150, 136)));
         SoundManager.playCash();
         checkMilestones();
@@ -673,6 +670,85 @@ public class ShopLivePanel extends JPanel {
     }
 
     // =====================================================================
+    //  WHOLESALE GODOWN DIALOG (SHOP & ADD NEW PRODUCTS TO YOUR STORE!)
+    // =====================================================================
+    private void openGodownDialog() {
+        boolean wasPaused = paused;
+        paused = true;
+
+        DefaultTableModel godownModel = new DefaultTableModel(
+                new String[]{"ID", "Product Name", "Category", "Wholesale Cost", "Market Price", "Initial Bundle", "Bundle Cost", "Status"}, 0) {
+            @Override
+            public boolean isCellEditable(int r, int c) { return false; }
+        };
+
+        Runnable reloadGodown = () -> {
+            godownModel.setRowCount(0);
+            for (GameManager.GodownProduct gp : game.getGodownCatalog()) {
+                boolean owned = game.getInventory().hasItem(gp.itemId);
+                godownModel.addRow(new Object[]{
+                    gp.itemId,
+                    gp.name,
+                    gp.category,
+                    String.format("Tk %.0f / unit", gp.unitCost),
+                    String.format("Tk %.0f", gp.marketPrice),
+                    gp.initialBundleQty + " units",
+                    String.format("Tk %.0f", gp.getBundleTotalCost()),
+                    owned ? "✅ IN YOUR SHOP" : "🆕 AVAILABLE TO ADD"
+                });
+            }
+        };
+        reloadGodown.run();
+
+        JTable godownTable = new JTable(godownModel);
+        godownTable.setRowHeight(28);
+        godownTable.setFont(Ui.NORMAL);
+        JScrollPane scroll = new JScrollPane(godownTable);
+        scroll.setPreferredSize(new Dimension(760, 270));
+
+        JLabel banner = new JLabel("🏭 WHOLESALE GODOWN: Buy initial stock of new stationery products to add them permanently to your shop!");
+        banner.setFont(new Font("SansSerif", Font.BOLD, 13));
+        banner.setForeground(new Color(33, 47, 90));
+
+        JButton addBtn = Ui.bigButton("🛒 Buy Initial Bundle & Add to My Shop", new Color(216, 67, 21), e -> {
+            int row = godownTable.getSelectedRow();
+            if (row < 0) {
+                Ui.info(this, "Select an item from the Wholesale Godown list first!");
+                return;
+            }
+            int id = (int) godownModel.getValueAt(row, 0);
+            try {
+                String msg = game.addProductFromGodown(id);
+                SoundManager.playCash();
+                reloadGodown.run();
+                refreshHud();
+                canvas.repaint();
+                Ui.info(this, msg);
+            } catch (Exception ex) {
+                Ui.error(this, ex.getMessage());
+            }
+        });
+
+        JButton openStockBtn = Ui.button("📦 Go to My Shop Stock & Prices >>", e -> {
+            Window w = SwingUtilities.getWindowAncestor(godownTable);
+            if (w != null) w.dispose();
+            openStockAndPriceDialog();
+        });
+
+        JPanel south = new JPanel(new BorderLayout(10, 0));
+        south.add(addBtn, BorderLayout.CENTER);
+        south.add(openStockBtn, BorderLayout.EAST);
+
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.add(banner, BorderLayout.NORTH);
+        panel.add(scroll, BorderLayout.CENTER);
+        panel.add(south, BorderLayout.SOUTH);
+
+        JOptionPane.showMessageDialog(this, panel, "Wholesale Godown — Expand Your Shop Catalog", JOptionPane.PLAIN_MESSAGE);
+        paused = wasPaused;
+    }
+
+    // =====================================================================
     //  IN-GAME POP-UP MANAGEMENT DIALOGS
     // =====================================================================
     private void openStockAndPriceDialog() {
@@ -699,9 +775,9 @@ public class ShopLivePanel extends JPanel {
         table.setRowHeight(26);
         table.setFont(Ui.NORMAL);
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new Dimension(640, 260));
+        scroll.setPreferredSize(new Dimension(680, 270));
 
-        JPanel btns = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+        JPanel btns = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
         btns.add(Ui.button("Set Selling Price...", e -> {
             int row = table.getSelectedRow();
             if (row < 0) { Ui.info(this, "Select an item row first."); return; }
@@ -741,6 +817,12 @@ public class ShopLivePanel extends JPanel {
                 refreshHud();
                 Ui.info(this, String.format("Bulk restocked +50 units! Paid Tk %.0f.", paid));
             } catch (Exception ex) { Ui.error(this, ex.getMessage()); }
+        }));
+
+        btns.add(Ui.button("🏭 Add More Items from Godown...", e -> {
+            Window w = SwingUtilities.getWindowAncestor(table);
+            if (w != null) w.dispose();
+            openGodownDialog();
         }));
 
         JPanel panel = new JPanel(new BorderLayout(0, 6));
@@ -935,7 +1017,6 @@ public class ShopLivePanel extends JPanel {
                     int mx = e.getX();
                     int my = e.getY();
 
-                    // 1. Click on Shoplifter to catch them!
                     if (activeThief != null && !paused) {
                         double dist = Math.hypot(mx - activeThief.x, my - activeThief.y);
                         if (dist <= 38) {
@@ -950,7 +1031,6 @@ public class ShopLivePanel extends JPanel {
                         }
                     }
 
-                    // 2. Click on the Electronics & Print Corner (bottom-left indoor area) to install/upgrade!
                     int ex = 140;
                     int ey = getHeight() - 165;
                     if (mx >= ex && mx <= ex + 175 && my >= ey && my <= ey + 96) {
@@ -1117,16 +1197,19 @@ public class ShopLivePanel extends JPanel {
                 }
             }
 
-            // 5. 3D Display Racks
+            // 5. 3D Display Racks (shows extra VIP rack automatically when Godown items are added!)
+            int totalItems = game.getInventory().getItems().size();
             draw3DDisplayRack(g2, w / 2 - 110, 108, "PENS & PENCILS", new Color(41, 121, 255), shelfLv, 0);
             draw3DDisplayRack(g2, w / 2 + 75, 108, "NOTEBOOKS & FILES", new Color(255, 145, 0), shelfLv, 1);
             draw3DDisplayRack(g2, w / 2 - 110, h - 162, "ART & COLORS", new Color(170, 0, 255), shelfLv, 2);
             draw3DDisplayRack(g2, w / 2 + 75, h - 162, "OFFICE & BAGS", new Color(0, 168, 150), shelfLv, 3);
-            if (shelfLv >= 2) {
-                draw3DDisplayRack(g2, w / 2 - 15, h / 2 - 32, "VIP COLLECTION", new Color(216, 27, 96), shelfLv, 4);
+            if (shelfLv >= 2 || totalItems > 6) {
+                draw3DDisplayRack(g2, w / 2 - 15, h / 2 - 32,
+                        "GODOWN SPECIALS (" + Math.max(0, totalItems - 6) + ")",
+                        new Color(216, 27, 96), Math.max(shelfLv, 1), 4);
             }
 
-            // 6. INSTALLABLE STATIONERY ELECTRONICS & PRINT CORNER (Bottom-Left Indoor)
+            // 6. Installable Electronics & Print Corner
             drawElectronicsCorner(g2, 140, h - 165, electronicsLv);
 
             // 7. Cash Counter & Queue Line
@@ -1235,7 +1318,6 @@ public class ShopLivePanel extends JPanel {
             int boxH = 96;
 
             if (level == 0) {
-                // Empty Floor Slot waiting for player to purchase & install!
                 g2.setColor(new Color(255, 255, 255, 90));
                 g2.fillRoundRect(x, y, boxW, boxH, 12, 12);
                 g2.setColor(new Color(110, 120, 140));
@@ -1254,7 +1336,6 @@ public class ShopLivePanel extends JPanel {
                 return;
             }
 
-            // Installed Service Table & Mat
             g2.setColor(new Color(0, 0, 0, 40));
             g2.fillRoundRect(x + 4, y + 5, boxW, boxH, 12, 12);
             g2.setColor(new Color(55, 71, 79));
@@ -1269,7 +1350,6 @@ public class ShopLivePanel extends JPanel {
             g2.setFont(new Font("SansSerif", Font.BOLD, 9));
             g2.drawString("PRINT & TECH ZONE (Lv." + level + ")", x + 14, y + 16);
 
-            // Check if a customer is currently using the machines
             boolean inUse = false;
             for (AnimatedCustomer c : activeCustomers) {
                 if (c.isElectronicsVisitor && c.state == 1) {
@@ -1278,12 +1358,10 @@ public class ShopLivePanel extends JPanel {
                 }
             }
 
-            // 1. Level 1+: Heavy-Duty Photocopy Machine
             g2.setColor(new Color(236, 239, 241));
             g2.fillRoundRect(x + 12, y + 26, 46, 56, 6, 6);
             g2.setColor(new Color(144, 164, 174));
             g2.drawRoundRect(x + 12, y + 26, 46, 56, 6, 6);
-            // Glass top + animated green scanner light!
             g2.setColor(new Color(38, 50, 56));
             g2.fillRect(x + 16, y + 30, 38, 14);
             if (inUse && !isPowerCut) {
@@ -1291,17 +1369,14 @@ public class ShopLivePanel extends JPanel {
                 g2.setColor(new Color(118, 255, 3));
                 g2.fillRect(scanX, y + 31, 3, 12);
             }
-            // Paper output tray
             g2.setColor(Color.WHITE);
             g2.fillRect(x + 56, y + 48, 10, 14);
 
-            // 2. Level 2+: Color Laser Printer & Flatbed Scanner
             if (level >= 2) {
                 g2.setColor(new Color(255, 248, 225));
                 g2.fillRoundRect(x + 70, y + 30, 42, 46, 6, 6);
                 g2.setColor(new Color(255, 112, 67));
                 g2.fillRect(x + 74, y + 34, 34, 8);
-                // Printed color page sticking out
                 g2.setColor(Color.WHITE);
                 g2.fillRect(x + 78, y + 66, 24, 14);
                 g2.setColor(new Color(66, 165, 245));
@@ -1310,14 +1385,11 @@ public class ShopLivePanel extends JPanel {
                 g2.fillRect(x + 81, y + 74, 12, 3);
             }
 
-            // 3. Level 3: PC Monitor, Laminator & Spiral Binder
             if (level >= 3) {
-                // Desktop PC Screen
                 g2.setColor(new Color(25, 25, 30));
                 g2.fillRoundRect(x + 120, y + 26, 42, 26, 4, 4);
                 g2.setColor(new Color(64, 196, 255));
                 g2.fillRect(x + 123, y + 29, 36, 18);
-                // Laminator & Spiral Binder
                 g2.setColor(new Color(171, 71, 188));
                 g2.fillRoundRect(x + 120, y + 58, 42, 22, 5, 5);
                 g2.setColor(Color.WHITE);
