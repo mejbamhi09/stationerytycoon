@@ -2,43 +2,32 @@ STATIONERY_TYCOON_SAVE_V1
 player=mahi
 business=My Stationery Shop
 difficulty=NORMAL
-day=3
+day=4
 totalDays=25
 goal=36000.0
-money=12460.0
-reputation=67.0000000000002
-revenue=3360.0
-profit=298.7999999999994
+money=13167.0
+reputation=65.10000000000012
+revenue=2337.0
+profit=548.1200000000008
 marketingToday=0.0
-ITEM|PackagedItem|1001|Notebook|35.0|60.0|60.0|35.0|31
-ITEM|PackagedItem|1002|Pen|4.0|10.0|10.0|4.0|68
-ITEM|PackagedItem|1003|Pencil|3.0|8.0|8.0|3.0|44
-ITEM|PackagedItem|1004|Eraser|2.0|7.0|7.0|2.0|29
-ITEM|DamageableItem|1005|Geometry Box|70.0|120.0|120.0|70.0|0
-ITEM|DamageableItem|1006|Art Paper|8.0|15.0|15.0|8.0|24
-ITEM|DamageableItem|1007|Marker|17.0|30.0|30.0|17.0|25
-ITEM|DamageableItem|1008|Glue|12.0|25.0|25.0|12.0|13
+ITEM|PackagedItem|1001|Notebook|35.0|60.0|60.0|35.0|25
+ITEM|PackagedItem|1002|Pen|4.0|10.0|10.0|4.0|74
+ITEM|PackagedItem|1003|Pencil|3.0|8.0|8.0|3.0|51
+ITEM|PackagedItem|1004|Eraser|2.0|7.0|7.0|2.0|35
+ITEM|DamageableItem|1005|Geometry Box|70.0|120.0|120.0|70.0|6
+ITEM|DamageableItem|1006|Art Paper|8.0|15.0|15.0|8.0|34
+ITEM|DamageableItem|1007|Marker|17.0|30.0|30.0|17.0|21
+ITEM|DamageableItem|1008|Glue|12.0|25.0|25.0|12.0|14
 UPGRADE|SHELVES|0
 UPGRADE|COUNTER|0
 UPGRADE|STORAGE|0
-REPORT|1|Government Inspection (Closed at 10:00 PM (NIGHT))|40|40|0|0|0|0|55|2206.999999999999|1368.3399999999992|45.0|250.0|400.0|143.65999999999985|11557.0|61.000000000000114
-REPORT|2|Normal Day (Closed at 06:46 PM (EVENING))|33|30|0|3|0|0|44|1152.9999999999995|714.86|33.0|250.0|0.0|155.13999999999953|12460.0|67.0000000000002
-CAMPAIGN|0|1
+REPORT|1|Power Cut (Closed at 09:12 AM (MORNING))|0|0|0|0|0|0|0|0.0|0.0|123.0|400.0|0.0|-523.0|9600.0|50.0
+REPORT|2|Heavy Rain (Closed at 10:00 PM (NIGHT))|43|43|0|0|0|0|61|2336.9999999999995|1448.9399999999991|127.0|250.0|0.0|511.0600000000004|13417.0|65.10000000000012
+REPORT|3|Heavy Rain (Closed at 10:00 PM (NIGHT))|43|43|0|0|0|0|61|2336.9999999999995|1448.9399999999991|78.0|250.0|0.0|560.0600000000004|13167.0|65.10000000000012
 LOYALTY|false|0
-REVIEW|Day 1 - Tania: 5 stars. Great deals today!
-REVIEW|Day 1 - Farhana: 5 stars. Fair price and fast service!
-REVIEW|Day 1 - Farhana: 5 stars. Great deals today!
-REVIEW|Day 1 - Tanvir: 5 stars. Good quality stationery.
-REVIEW|Day 1 - Sakib: 5 stars. Great deals today!
-REVIEW|Day 1 - Rahim: 5 stars. Fair price and fast service!
-REVIEW|Day 1 - Sakib: 5 stars. Great deals today!
-REVIEW|Day 2 - Sakib: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Rafi: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Imran: 5 stars. Great deals today!
-REVIEW|Day 2 - Arif: 5 stars. Good quality stationery.
-REVIEW|Day 2 - Rafi: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Sumaiya: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Sumaiya: 5 stars. Fair price and fast service!
-REVIEW|Day 2 - Sakib: 5 stars. Good quality stationery.
-REVIEW|Day 2 - Tania: 5 stars. Friendly shop, I will come again.
-REVIEW|Day 2 - Nusrat: 5 stars. Everything I needed was here.
+REVIEW|Day 2 - Ayesha: 5 stars. Fair price and fast service!
+REVIEW|Day 2 - Tanvir: 5 stars. Friendly shop, I will come again.
+REVIEW|Day 2 - Sumaiya: 5 stars. Everything I needed was here.
+REVIEW|Day 2 - Sakib: 5 stars. Everything I needed was here.
+REVIEW|Day 2 - Mim: 5 stars. Friendly shop, I will come again.
+REVIEW|Day 2 - Nabila: 5 stars. Everything I needed was here.

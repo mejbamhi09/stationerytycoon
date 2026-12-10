@@ -1,27 +1,28 @@
 package com.stationerytycoon.model;
 
-import com.stationerytycoon.exceptions.InvalidOrderException;
-
-/** Feature 4 - Shop Upgrades. Equipment with levels 0 to 3; each level costs more. */
+/**
+ * Permanent shop upgrades including the installable Electronics & Print Corner.
+ */
 public class ShopUpgrade implements Saveable {
 
     public enum Type {
-        SHELVES("Display Shelves", 800, "+6% customers per level"),
-        COUNTER("Fast Counter", 1000, "+6 customers served per level"),
-        STORAGE("Storage Cabinet", 600, "-25% stock damage per level");
+        STORAGE("Storage Cabinet", "Protects stock from moisture & damage", 800, 3),
+        COUNTER("Fast Cash Counter", "Serves more customers every day", 1000, 3),
+        COMFORT("AC & Shop Decor", "Attracts more customers to your store", 1200, 3),
+        ELECTRONICS("Electronics & Print Corner", "Install Photocopy, Color Printer, Laminator & PC", 1500, 3);
 
-        private final String title;
-        private final int baseCost;
-        private final String effect;
+        public final String title;
+        public final String description;
+        public final double baseCost;
+        public final int maxLevel;
 
-        Type(String title, int baseCost, String effect) {
+        Type(String title, String description, double baseCost, int maxLevel) {
             this.title = title;
+            this.description = description;
             this.baseCost = baseCost;
-            this.effect = effect;
+            this.maxLevel = maxLevel;
         }
     }
-
-    public static final int MAX_LEVEL = 3;
 
     private final Type type;
     private int level;
@@ -32,36 +33,51 @@ public class ShopUpgrade implements Saveable {
 
     public ShopUpgrade(Type type, int level) {
         this.type = type;
-        this.level = Math.max(0, Math.min(MAX_LEVEL, level));
+        this.level = Math.max(0, Math.min(type.maxLevel, level));
     }
 
     public Type getType() { return type; }
-    public int getLevel() { return level; }
     public String getTitle() { return type.title; }
-    public boolean isMaxed() { return level >= MAX_LEVEL; }
+    public String getDescription() { return type.description; }
+    public int getLevel() { return level; }
+    public int getMaxLevel() { return type.maxLevel; }
+    public boolean isMaxed() { return level >= type.maxLevel; }
 
-    /** Cost of the next level: 1x, 2x, 3x the base cost. */
-    public int getNextCost() {
-        return type.baseCost * (level + 1);
-    }
-
-    public void levelUp() throws InvalidOrderException {
-        if (isMaxed()) {
-            throw new InvalidOrderException(type.title + " is already at the maximum level.");
+    public double getNextCost() {
+        if (isMaxed()) return 0;
+        if (type == Type.ELECTRONICS) {
+            if (level == 0) return 1500; // Install Photocopy Machine
+            if (level == 1) return 2500; // Add Color Printer & Scanner
+            return 4000;                 // Add Laminator, Spiral Binder & PC
         }
-        level++;
+        return Math.round(type.baseCost * Math.pow(1.65, level));
     }
 
-    public double getTrafficBonus() {
-        return type == Type.SHELVES ? 0.06 * level : 0;
-    }
-
-    public int getCapacityBonus() {
-        return type == Type.COUNTER ? 6 * level : 0;
+    public void levelUp() {
+        if (!isMaxed()) {
+            level++;
+        }
     }
 
     public double getDamageProtection() {
-        return type == Type.STORAGE ? 0.25 * level : 0;
+        return (type == Type.STORAGE) ? level * 0.18 : 0;
+    }
+
+    public int getCapacityBonus() {
+        return (type == Type.COUNTER) ? level * 6 : 0;
+    }
+
+    public double getTrafficBonus() {
+        if (type == Type.COMFORT) return level * 0.14;
+        if (type == Type.ELECTRONICS) return level * 0.10;
+        return 0;
+    }
+
+    public String getElectronicsStageName() {
+        if (level == 0) return "Not Installed (Empty Space)";
+        if (level == 1) return "Lv.1: Photocopy Machine";
+        if (level == 2) return "Lv.2: Photocopy + Color Printer & Scanner";
+        return "Lv.3: Full Studio (Photocopy, Printer, Laminator & PC)";
     }
 
     @Override
@@ -71,7 +87,19 @@ public class ShopUpgrade implements Saveable {
 
     @Override
     public String toString() {
-        return type.title + " - Level " + level + "/" + MAX_LEVEL + " (" + type.effect + ")"
-                + (isMaxed() ? "" : ", next level Tk " + getNextCost());
+        if (type == Type.ELECTRONICS) {
+            if (isMaxed()) {
+                return type.title + " [MAX - Lv.3 Full Electronics Studio]";
+            }
+            String nextItem = (level == 0) ? "Install Photocopy Machine"
+                    : (level == 1 ? "Add Color Printer & Scanner" : "Add Laminator, Binder & PC");
+            return type.title + " (" + getElectronicsStageName() + ") -> Next: "
+                    + nextItem + " (Tk " + Math.round(getNextCost()) + ")";
+        }
+        if (isMaxed()) {
+            return type.title + " [MAX Lv." + level + "] - " + type.description;
+        }
+        return type.title + " [Lv." + level + "/" + type.maxLevel + "] - "
+                + type.description + " (Next: Tk " + Math.round(getNextCost()) + ")";
     }
 }

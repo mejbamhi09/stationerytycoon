@@ -288,6 +288,23 @@ public class GameManager {
         reputation = Math.max(0, Math.min(100, reputation + change));
     }
 
+    /** Used by live events (catching shoplifters, milestone rewards, theft loss). */
+    public void applyLiveEventAdjustment(double moneyDelta, double repDelta) {
+        if (moneyDelta >= 0) {
+            money += moneyDelta;
+        } else {
+            money = Math.max(0, money + moneyDelta);
+        }
+        changeReputation(repDelta);
+    }
+
+    public boolean hasManager() {
+        for (Staff s : staffList) {
+            if (s instanceof Manager) return true;
+        }
+        return false;
+    }
+
     private void requireRunning() throws InvalidOrderException {
         if (gameOver) {
             throw new InvalidOrderException("The game is over.");

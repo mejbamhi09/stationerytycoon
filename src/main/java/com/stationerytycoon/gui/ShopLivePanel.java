@@ -9,6 +9,9 @@ import com.stationerytycoon.model.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Point2D;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -16,7 +19,8 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * All-in-One Live 2D Tycoon Shop Screen with Live Tycoon Clock (Morning -> Night)!
+ * Rich 2D Tycoon Shop Screen with Installable Stationery Electronics Corner
+ * (Photocopy Machine, Color Printer & Scanner, Laminator, Spiral Binder & PC)!
  */
 public class ShopLivePanel extends JPanel {
 
@@ -26,11 +30,14 @@ public class ShopLivePanel extends JPanel {
 
     private final Timer timer;
     private int spawnCooldown = 25;
+    private int passerbyCooldown = 18;
+    private int carCooldown = 65;
+    private int thiefCooldown = 360;
     private int speedMultiplier = 1;
     private boolean paused = false;
     private int animTick = 0;
 
-    // Live Tycoon Clock (starts at 08:00 AM = 480 mins, ends at 10:00 PM = 1320 mins)
+    // Live Tycoon Clock (08:00 AM = 480 mins to 10:00 PM = 1320 mins)
     private double clockMinutes = 480.0;
 
     // Live daily counters
@@ -39,6 +46,12 @@ public class ShopLivePanel extends JPanel {
     private int liveLost = 0;
     private double liveSalesToday = 0;
 
+    // Milestone flags
+    private boolean m5Reached = false;
+    private boolean m15Reached = false;
+    private boolean m30Reached = false;
+    private boolean goalConfettiShown = false;
+
     // Weather & Event flags
     private DailyEvent todaysEvent;
     private boolean isRainy = false;
@@ -46,8 +59,12 @@ public class ShopLivePanel extends JPanel {
     private boolean isFestival = false;
 
     private final List<AnimatedCustomer> activeCustomers = new ArrayList<>();
+    private final List<Passerby> passersby = new ArrayList<>();
+    private final List<StreetCar> streetCars = new ArrayList<>();
+    private Shoplifter activeThief = null;
     private final List<FloatingText> floatingTexts = new ArrayList<>();
     private final List<RainDrop> rainDrops = new ArrayList<>();
+    private final List<ConfettiPiece> confetti = new ArrayList<>();
     private final Random random = new Random();
 
     // Top HUD Widgets
@@ -77,6 +94,16 @@ public class ShopLivePanel extends JPanel {
         add(buildBottomActionDock(), BorderLayout.SOUTH);
 
         timer = new Timer(33, e -> updateSimulation());
+    }
+
+    private int getElectronicsLevel() {
+        if (game == null) return 0;
+        for (ShopUpgrade u : game.getUpgrades()) {
+            if (u.getType() == ShopUpgrade.Type.ELECTRONICS) {
+                return u.getLevel();
+            }
+        }
+        return 0;
     }
 
     // =====================================================================
@@ -185,7 +212,6 @@ public class ShopLivePanel extends JPanel {
         bar.add(right, BorderLayout.EAST);
         top.add(bar, BorderLayout.NORTH);
 
-        // 4 Live Stat Cards
         JPanel cards = new JPanel(new GridLayout(1, 4, 10, 0));
         cards.setOpaque(false);
         cards.add(hudCard("DAY & SERVED", dayCardVal, new Color(45, 58, 88), new Color(129, 212, 250)));
@@ -232,7 +258,7 @@ public class ShopLivePanel extends JPanel {
         actions.setOpaque(false);
 
         actions.add(dockBtn("📦 Stock & Prices", new Color(25, 118, 210), e -> openStockAndPriceDialog()));
-        actions.add(dockBtn("⬆ Shop Upgrades", new Color(142, 36, 170), e -> openUpgradesDialog()));
+        actions.add(dockBtn("🖨 Upgrades & Tech", new Color(142, 36, 170), e -> openUpgradesDialog()));
         actions.add(dockBtn("👥 Staff & Bank", new Color(0, 137, 123), e -> openStaffAndBankDialog()));
         actions.add(dockBtn("💾 Save", new Color(84, 110, 122), e -> saveGame()));
         actions.add(dockBtn("🏠 Menu", new Color(90, 70, 70), e -> {
@@ -256,7 +282,7 @@ public class ShopLivePanel extends JPanel {
         b.setBackground(bg);
         b.setForeground(Color.WHITE);
         b.setFocusPainted(false);
-        b.setPreferredSize(new Dimension(148, 40));
+        b.setPreferredSize(new Dimension(152, 40));
         b.addActionListener(action);
         return b;
     }
@@ -270,15 +296,26 @@ public class ShopLivePanel extends JPanel {
         this.pauseBtn.setText("⏸ Pause");
         this.speedMultiplier = 1;
         this.speedBtn.setText("⏩ 1x");
-        this.clockMinutes = 480.0; // 08:00 AM Morning
+        this.clockMinutes = 480.0;
         this.liveServed = 0;
         this.liveItemsSold = 0;
         this.liveLost = 0;
         this.liveSalesToday = 0;
+        this.m5Reached = false;
+        this.m15Reached = false;
+        this.m30Reached = false;
+        this.goalConfettiShown = (game.getNetWorth() >= game.getGoal());
         this.spawnCooldown = 16;
+        this.passerbyCooldown = 10;
+        this.carCooldown = 40;
+        this.thiefCooldown = 340 + random.nextInt(160);
         this.activeCustomers.clear();
+        this.passersby.clear();
+        this.streetCars.clear();
+        this.activeThief = null;
         this.floatingTexts.clear();
         this.rainDrops.clear();
+        this.confetti.clear();
 
         this.todaysEvent = DailyEvent.random(random);
         String evText = todaysEvent.getName().toLowerCase();
@@ -332,6 +369,11 @@ public class ShopLivePanel extends JPanel {
         int pct = (int) Math.max(0, Math.min(100, (game.getNetWorth() / game.getGoal()) * 100));
         goalCardVal.setText(pct + "%  (Goal: Tk " + String.format("%,.0f", game.getGoal()) + ")");
 
+        if (!goalConfettiShown && game.getNetWorth() >= game.getGoal()) {
+            goalConfettiShown = true;
+            triggerConfetti("🌟 GOAL REACHED! STATIONERY TYCOON!");
+        }
+
         GameManager.MorningDeal deal = game.getOrCreateMorningDeal();
         dealBtn.setVisible(deal != null && !deal.resolved);
     }
@@ -346,8 +388,29 @@ public class ShopLivePanel extends JPanel {
         speedBtn.setText("⏩ " + speedMultiplier + "x");
     }
 
+    private void triggerConfetti(String bannerMessage) {
+        int w = Math.max(850, canvas.getWidth());
+        int h = Math.max(450, canvas.getHeight());
+        Color[] palette = {
+            new Color(255, 213, 79), new Color(239, 83, 80),
+            new Color(66, 165, 245), new Color(102, 187, 106),
+            new Color(171, 71, 188), new Color(255, 112, 67)
+        };
+        for (int i = 0; i < 85; i++) {
+            confetti.add(new ConfettiPiece(
+                    120 + random.nextInt(Math.max(200, w - 220)),
+                    75 + random.nextInt(40),
+                    (random.nextDouble() - 0.5) * 4.5,
+                    1.8 + random.nextDouble() * 3.2,
+                    palette[random.nextInt(palette.length)]
+            ));
+        }
+        floatingTexts.add(new FloatingText(bannerMessage, w / 2.0 - 90, h / 2.0 - 40, new Color(255, 193, 7)));
+        SoundManager.playCash();
+    }
+
     // =====================================================================
-    //  CONTINUOUS REAL-TIME SIMULATION LOOP WITH TYCOON CLOCK
+    //  CONTINUOUS REAL-TIME SIMULATION LOOP
     // =====================================================================
     private void updateSimulation() {
         if (game == null || paused) return;
@@ -359,7 +422,6 @@ public class ShopLivePanel extends JPanel {
             if (animTick % 5 == 0) {
                 updateClockBadge();
             }
-
             if (clockMinutes >= 1320.0) {
                 clockMinutes = 1320.0;
                 updateClockBadge();
@@ -374,22 +436,108 @@ public class ShopLivePanel extends JPanel {
                     rd.x -= 2.5;
                     rd.y += rd.speed;
                     if (rd.y > h) {
-                        rd.y = 58;
+                        rd.y = 70;
                         rd.x = random.nextInt(w);
                     }
                     if (rd.x < 0) rd.x += w;
                 }
             }
 
+            Iterator<ConfettiPiece> confIt = confetti.iterator();
+            while (confIt.hasNext()) {
+                ConfettiPiece cp = confIt.next();
+                cp.x += cp.vx;
+                cp.y += cp.vy;
+                cp.life -= 0.012f;
+                if (cp.life <= 0 || cp.y > canvas.getHeight()) confIt.remove();
+            }
+
+            // Passing Cars on the Street
+            carCooldown--;
+            if (carCooldown <= 0 && streetCars.size() < 2) {
+                boolean down = random.nextBoolean();
+                int h = Math.max(460, canvas.getHeight());
+                streetCars.add(new StreetCar(random, down ? 45 : h + 30, down ? 5.2 : -5.2));
+                carCooldown = 95 + random.nextInt(90);
+            }
+            Iterator<StreetCar> carIt = streetCars.iterator();
+            while (carIt.hasNext()) {
+                StreetCar sc = carIt.next();
+                sc.y += sc.vy;
+                if (sc.y < 30 || sc.y > canvas.getHeight() + 50) carIt.remove();
+            }
+
+            // Sidewalk Passersby
+            passerbyCooldown--;
+            if (passerbyCooldown <= 0 && passersby.size() < 6) {
+                boolean fromTop = random.nextBoolean();
+                int h = Math.max(450, canvas.getHeight());
+                boolean wantsToShop = (activeCustomers.size() < 12) && (random.nextInt(100) < 42);
+                passersby.add(new Passerby(random, fromTop ? 80 : h - 10, fromTop ? 2.4 : -2.4, wantsToShop));
+                passerbyCooldown = 26 + random.nextInt(28);
+            }
+
+            Iterator<Passerby> pbIt = passersby.iterator();
+            while (pbIt.hasNext()) {
+                Passerby pb = pbIt.next();
+                pb.y += pb.vy;
+                int doorY = Math.max(220, canvas.getHeight() / 2);
+                if (pb.wantsToEnter && Math.abs(pb.y - doorY) < 8) {
+                    activeCustomers.add(new AnimatedCustomer(random, pb.name, pb.type));
+                    pbIt.remove();
+                    continue;
+                }
+                if (pb.y < 68 || pb.y > canvas.getHeight() + 15) {
+                    pbIt.remove();
+                }
+            }
+
+            // Regular Customer Spawner
             spawnCooldown--;
-            if (spawnCooldown <= 0 && activeCustomers.size() < 15) {
-                activeCustomers.add(new AnimatedCustomer(random));
+            if (spawnCooldown <= 0 && activeCustomers.size() < 14) {
+                activeCustomers.add(new AnimatedCustomer(random, null, null));
                 String period = getTimePeriod();
                 int rushBonus = (period.equals("NOON") || period.equals("AFTERNOON")) ? 10 : 0;
                 double repBonus = game.getReputation() / 100.0;
-                int baseDelay = (int) (52 - repBonus * 20 - rushBonus - Math.min(14, game.getStaffList().size() * 4));
+                int baseDelay = (int) (56 - repBonus * 20 - rushBonus - Math.min(14, game.getStaffList().size() * 4));
                 if (isFestival) baseDelay -= 10;
-                spawnCooldown = Math.max(14, baseDelay + random.nextInt(12));
+                spawnCooldown = Math.max(16, baseDelay + random.nextInt(14));
+            }
+
+            // Shoplifter Event
+            if (activeThief == null) {
+                thiefCooldown--;
+                if (thiefCooldown <= 0) {
+                    activeThief = new Shoplifter(random);
+                    thiefCooldown = 480 + random.nextInt(260);
+                    floatingTexts.add(new FloatingText("⚠ Shoplifter Spotted! Click to Catch!", 260, 115, new Color(239, 83, 80)));
+                    SoundManager.playNegative();
+                }
+            } else {
+                activeThief.update();
+                if (activeThief.reachedShelf) {
+                    activeThief.reachedShelf = false;
+                    if (game.hasManager()) {
+                        game.applyLiveEventAdjustment(100, 1.5);
+                        floatingTexts.add(new FloatingText("🛡 Manager Caught Thief! +Tk 100", activeThief.x, activeThief.y - 35, new Color(46, 125, 50)));
+                        SoundManager.playCash();
+                        refreshHud();
+                        activeThief = null;
+                    }
+                } else if (activeThief.escaped) {
+                    game.applyLiveEventAdjustment(-120, -1.5);
+                    floatingTexts.add(new FloatingText("💸 Thief Escaped! -Tk 120", 160, canvas.getHeight() / 2.0 - 30, new Color(211, 47, 47)));
+                    SoundManager.playNegative();
+                    refreshHud();
+                    activeThief = null;
+                }
+            }
+
+            int queueSlot = 0;
+            for (AnimatedCustomer c : activeCustomers) {
+                if (c.state == 2) {
+                    c.queueIndex = queueSlot++;
+                }
             }
 
             Iterator<AnimatedCustomer> it = activeCustomers.iterator();
@@ -398,7 +546,11 @@ public class ShopLivePanel extends JPanel {
                 c.update();
                 if (c.justArrivedAtShelf) {
                     c.justArrivedAtShelf = false;
-                    evaluateShelfDecision(c);
+                    if (c.isElectronicsVisitor) {
+                        completeElectronicsService(c);
+                    } else {
+                        evaluateShelfDecision(c);
+                    }
                 }
                 if (c.justReachedCounter) {
                     c.justReachedCounter = false;
@@ -413,11 +565,43 @@ public class ShopLivePanel extends JPanel {
             while (ftIt.hasNext()) {
                 FloatingText ft = ftIt.next();
                 ft.y -= 1.0;
-                ft.alpha -= 0.022f;
+                ft.alpha -= 0.020f;
                 if (ft.alpha <= 0) ftIt.remove();
             }
         }
         canvas.repaint();
+    }
+
+    private void completeElectronicsService(AnimatedCustomer c) {
+        int eLv = getElectronicsLevel();
+        if (eLv <= 0 || isPowerCut) {
+            c.willBuy = false;
+            return;
+        }
+        double fee;
+        String serviceLabel;
+        if (eLv == 1) {
+            fee = 20 + random.nextInt(16);
+            serviceLabel = "Photocopy +Tk " + Math.round(fee);
+        } else if (eLv == 2) {
+            fee = 45 + random.nextInt(31);
+            serviceLabel = (random.nextBoolean() ? "Color Print +Tk " : "Scan +Tk ") + Math.round(fee);
+        } else {
+            fee = 85 + random.nextInt(46);
+            String[] services = {"Laminate +Tk ", "Spiral Bind +Tk ", "PC Print +Tk "};
+            serviceLabel = services[random.nextInt(services.length)] + Math.round(fee);
+        }
+
+        game.applyLiveEventAdjustment(fee, 0.15);
+        liveServed++;
+        liveItemsSold++;
+        liveSalesToday += fee;
+        c.hasShoppingBag = true;
+        c.willBuy = false; // Paid directly at the Electronics Corner!
+        floatingTexts.add(new FloatingText("🖨 " + serviceLabel, c.x, c.y - 38, new Color(0, 150, 136)));
+        SoundManager.playCash();
+        checkMilestones();
+        refreshHud();
     }
 
     private void evaluateShelfDecision(AnimatedCustomer c) {
@@ -464,9 +648,27 @@ public class ShopLivePanel extends JPanel {
             liveServed++;
             liveItemsSold += qty;
             liveSalesToday += total;
+            c.hasShoppingBag = true;
             floatingTexts.add(new FloatingText("+Tk " + Math.round(total), c.x, c.y - 36, new Color(34, 180, 75)));
             SoundManager.playCash();
+            checkMilestones();
             refreshHud();
+        }
+    }
+
+    private void checkMilestones() {
+        if (liveServed == 5 && !m5Reached) {
+            m5Reached = true;
+            game.applyLiveEventAdjustment(200, 1.0);
+            triggerConfetti("🎉 MILESTONE: 5 Served! +Tk 200");
+        } else if (liveServed == 15 && !m15Reached) {
+            m15Reached = true;
+            game.applyLiveEventAdjustment(500, 2.0);
+            triggerConfetti("🏆 MILESTONE: 15 Served! +Tk 500");
+        } else if (liveServed == 30 && !m30Reached) {
+            m30Reached = true;
+            game.applyLiveEventAdjustment(1000, 3.0);
+            triggerConfetti("👑 SUPERSTAR SHOP: 30 Served! +Tk 1,000");
         }
     }
 
@@ -563,9 +765,9 @@ public class ShopLivePanel extends JPanel {
         JList<String> list = new JList<>(listModel);
         list.setFont(Ui.NORMAL);
         JScrollPane scroll = new JScrollPane(list);
-        scroll.setPreferredSize(new Dimension(520, 200));
+        scroll.setPreferredSize(new Dimension(640, 210));
 
-        JButton buyBtn = Ui.bigButton("Upgrade Selected (Live Visual Change!)", Ui.ACCENT, e -> {
+        JButton buyBtn = Ui.bigButton("Install / Upgrade Selected (Appears Live in Shop!)", Ui.ACCENT, e -> {
             int idx = list.getSelectedIndex();
             if (idx < 0) { Ui.info(this, "Select an upgrade first."); return; }
             try {
@@ -578,11 +780,11 @@ public class ShopLivePanel extends JPanel {
         });
 
         JPanel panel = new JPanel(new BorderLayout(0, 8));
-        panel.add(new JLabel("Upgrades immediately transform your shop floor, shelves & counter!"), BorderLayout.NORTH);
+        panel.add(new JLabel("Install Photocopy, Color Printer, Laminator & PC in your Electronics Corner!"), BorderLayout.NORTH);
         panel.add(scroll, BorderLayout.CENTER);
         panel.add(buyBtn, BorderLayout.SOUTH);
 
-        JOptionPane.showMessageDialog(this, panel, "Shop Upgrades", JOptionPane.PLAIN_MESSAGE);
+        JOptionPane.showMessageDialog(this, panel, "Shop Upgrades & Electronics Installation", JOptionPane.PLAIN_MESSAGE);
         paused = wasPaused;
     }
 
@@ -591,11 +793,11 @@ public class ShopLivePanel extends JPanel {
         paused = true;
 
         JPanel panel = new JPanel(new GridLayout(0, 1, 6, 6));
-        panel.setPreferredSize(new Dimension(460, 260));
-        panel.add(Ui.heading("Hire Staff (Appears behind counter immediately)"));
+        panel.setPreferredSize(new Dimension(500, 280));
+        panel.add(Ui.heading("Hire Staff (Manager auto-catches shoplifters!)"));
 
         JPanel staffBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        staffBtns.add(Ui.button("Hire Cashier (Tk 240)", e -> {
+        staffBtns.add(Ui.button("Cashier (Tk 240)", e -> {
             try {
                 game.hireStaff(new Cashier("Rafi " + (game.getStaffList().size() + 1)));
                 SoundManager.playCoin();
@@ -604,13 +806,22 @@ public class ShopLivePanel extends JPanel {
                 Ui.info(this, "Cashier hired!");
             } catch (Exception ex) { Ui.error(this, ex.getMessage()); }
         }));
-        staffBtns.add(Ui.button("Hire Sales Asst (Tk 300)", e -> {
+        staffBtns.add(Ui.button("Sales Asst (Tk 300)", e -> {
             try {
                 game.hireStaff(new SalesAssistant("Nila " + (game.getStaffList().size() + 1)));
                 SoundManager.playCoin();
                 refreshHud();
                 canvas.repaint();
                 Ui.info(this, "Sales Assistant hired!");
+            } catch (Exception ex) { Ui.error(this, ex.getMessage()); }
+        }));
+        staffBtns.add(Ui.button("Manager (Tk 500)", e -> {
+            try {
+                game.hireStaff(new Manager("Tariq " + (game.getStaffList().size() + 1)));
+                SoundManager.playCoin();
+                refreshHud();
+                canvas.repaint();
+                Ui.info(this, "Manager hired! Shoplifters will now be caught automatically!");
             } catch (Exception ex) { Ui.error(this, ex.getMessage()); }
         }));
         panel.add(staffBtns);
@@ -711,12 +922,42 @@ public class ShopLivePanel extends JPanel {
     }
 
     // =====================================================================
-    //  2D SHOP FLOOR CANVAS WITH DYNAMIC SKY & CHIBI CHARACTERS
+    //  RICH 2D SHOP FLOOR CANVAS WITH ELECTRONICS & PRINT CORNER
     // =====================================================================
     private class ShopCanvas extends JPanel {
         ShopCanvas() {
             setBackground(new Color(242, 236, 225));
-            setBorder(BorderFactory.createLineBorder(new Color(70, 82, 110), 3));
+            setBorder(BorderFactory.createLineBorder(new Color(55, 65, 90), 3));
+
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    int mx = e.getX();
+                    int my = e.getY();
+
+                    // 1. Click on Shoplifter to catch them!
+                    if (activeThief != null && !paused) {
+                        double dist = Math.hypot(mx - activeThief.x, my - activeThief.y);
+                        if (dist <= 38) {
+                            game.applyLiveEventAdjustment(150, 2.0);
+                            floatingTexts.add(new FloatingText("🚨 CAUGHT THIEF! +Tk 150 & +2 Rep",
+                                    activeThief.x, activeThief.y - 35, new Color(46, 125, 50)));
+                            SoundManager.playCash();
+                            activeThief = null;
+                            refreshHud();
+                            repaint();
+                            return;
+                        }
+                    }
+
+                    // 2. Click on the Electronics & Print Corner (bottom-left indoor area) to install/upgrade!
+                    int ex = 140;
+                    int ey = getHeight() - 165;
+                    if (mx >= ex && mx <= ex + 175 && my >= ey && my <= ey + 96) {
+                        openUpgradesDialog();
+                    }
+                }
+            });
         }
 
         @Override
@@ -730,148 +971,403 @@ public class ShopLivePanel extends JPanel {
             int w = getWidth();
             int h = getHeight();
             String period = getTimePeriod();
+            boolean isEveningOrNight = period.equals("EVENING") || period.equals("NIGHT");
 
-            int shelfLv = 0, counterLv = 0, comfortLv = 0;
+            int shelfLv = 0, counterLv = 0, comfortLv = 0, electronicsLv = 0;
             for (ShopUpgrade u : game.getUpgrades()) {
-                String t = u.getTitle().toLowerCase();
-                if (t.contains("storage") || t.contains("shelf") || t.contains("cabinet")) shelfLv = u.getLevel();
-                else if (t.contains("counter")) counterLv = u.getLevel();
-                else comfortLv = u.getLevel();
+                if (u.getType() == ShopUpgrade.Type.STORAGE) shelfLv = u.getLevel();
+                else if (u.getType() == ShopUpgrade.Type.COUNTER) counterLv = u.getLevel();
+                else if (u.getType() == ShopUpgrade.Type.COMFORT) comfortLv = u.getLevel();
+                else if (u.getType() == ShopUpgrade.Type.ELECTRONICS) electronicsLv = u.getLevel();
             }
 
-            // 1. Floor Tiles
-            Color tileLight = (comfortLv >= 2) ? new Color(252, 250, 245) : new Color(244, 238, 226);
-            Color tileDark  = (comfortLv >= 2) ? new Color(232, 238, 246) : new Color(230, 222, 206);
+            // 1. Outside Street, Zebra Crossing, Cars & Sidewalk
+            g2.setColor(new Color(52, 58, 70));
+            g2.fillRect(0, 74, 62, h - 74);
+            g2.setColor(new Color(255, 213, 79, 210));
+            for (int ry = 84; ry < h; ry += 42) {
+                g2.fillRect(29, ry, 4, 20);
+            }
+            g2.setColor(new Color(235, 240, 245, 190));
+            for (int zx = 6; zx <= 50; zx += 11) {
+                g2.fillRect(zx, h / 2 - 22, 6, 44);
+            }
+            for (StreetCar sc : streetCars) {
+                drawStreetCar(g2, sc, isEveningOrNight);
+            }
+
+            g2.setColor(new Color(198, 204, 212));
+            g2.fillRect(62, 74, 42, h - 74);
+            g2.setColor(new Color(145, 155, 168));
+            for (int sy = 74; sy < h; sy += 32) {
+                g2.drawLine(62, sy, 104, sy);
+            }
+            g2.setColor(new Color(95, 105, 118));
+            g2.fillRect(62, 74, 4, h - 74);
+
+            drawTree(g2, 78, 112);
+            drawTree(g2, 78, h - 55);
+            drawStreetLamp(g2, 72, h / 2 - 82, isEveningOrNight);
+            drawStreetLamp(g2, 72, h / 2 + 82, isEveningOrNight);
+
+            // 2. Indoor Polished Floor Tiles
+            Color tileLight = (comfortLv >= 2) ? new Color(252, 249, 242) : new Color(243, 232, 214);
+            Color tileDark  = (comfortLv >= 2) ? new Color(235, 241, 248) : new Color(230, 215, 192);
             g2.setColor(tileLight);
-            g2.fillRect(0, 0, w, h);
+            g2.fillRect(104, 74, w - 104, h - 74);
             g2.setColor(tileDark);
-            for (int x = 0; x < w; x += 48) {
-                for (int y = 0; y < h; y += 48) {
-                    if (((x / 48) + (y / 48)) % 2 == 0) g2.fillRect(x, y, 48, 48);
+            int tileSize = 44;
+            for (int x = 104; x < w; x += tileSize) {
+                for (int y = 74; y < h; y += tileSize) {
+                    if (((x / tileSize) + (y / tileSize)) % 2 == 0) {
+                        g2.fillRect(x, y, tileSize, tileSize);
+                    }
+                }
+            }
+            GradientPaint floorShadow = new GradientPaint(104, 74, new Color(30, 25, 20, 45), 104, 102, new Color(30, 25, 20, 0));
+            g2.setPaint(floorShadow);
+            g2.fillRect(104, 74, w - 104, 28);
+
+            g2.setColor(new Color(183, 28, 28, 210));
+            g2.fillRoundRect(118, h / 2 - 48, 68, 96, 12, 12);
+            g2.setColor(new Color(255, 213, 79));
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRoundRect(123, h / 2 - 43, 58, 86, 8, 8);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 9));
+            g2.drawString("WELCOME", 130, h / 2 + 3);
+
+            drawPlant(g2, 124, 96);
+            if (comfortLv >= 1) {
+                drawPlant(g2, w - 45, 96);
+                drawPlant(g2, w - 45, h - 38);
+            }
+
+            // 3. Shop Front Wall, Glass Entrance & Striped Awning
+            g2.setColor(new Color(55, 71, 79));
+            g2.fillRect(100, 74, 10, h - 74);
+            g2.setColor(new Color(179, 229, 252, 170));
+            g2.fillRect(102, 120, 6, h / 2 - 185);
+            g2.fillRect(102, h / 2 + 65, 6, h / 2 - 135);
+
+            int doorY = h / 2 - 54;
+            g2.setColor(new Color(46, 125, 50));
+            g2.fillRoundRect(96, doorY, 16, 108, 6, 6);
+            g2.setColor(new Color(200, 238, 255, 190));
+            g2.fillRect(99, doorY + 8, 10, 92);
+
+            for (int sy = doorY - 4; sy < doorY + 112; sy += 14) {
+                g2.setColor(((sy / 14) % 2 == 0) ? new Color(211, 47, 47) : new Color(255, 248, 225));
+                g2.fillRoundRect(82, sy, 20, 14, 4, 4);
+            }
+
+            // 4. Top Back Wall
+            GradientPaint wallGrad = new GradientPaint(0, 0, new Color(42, 54, 82), 0, 74, new Color(62, 78, 114));
+            g2.setPaint(wallGrad);
+            g2.fillRect(0, 0, w, 74);
+            g2.setColor(new Color(109, 76, 65));
+            g2.fillRect(0, 64, w, 10);
+            g2.setColor(new Color(255, 213, 79));
+            g2.drawLine(0, 64, w, 64);
+
+            g2.setColor(new Color(28, 36, 56));
+            g2.fillRoundRect(16, 12, 255, 44, 12, 12);
+            g2.setColor(new Color(255, 213, 79));
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRoundRect(16, 12, 255, 44, 12, 12);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 16));
+            g2.drawString("★ " + game.getBusinessName().toUpperCase(), 28, 40);
+
+            drawWallWindow(g2, w / 2 - 150, 14, 100, 42, period);
+            drawWallWindow(g2, w / 2 + 125, 14, 100, 42, period);
+            drawWallPoster(g2, w / 2 - 22, 14);
+            drawWallClock(g2, w / 2 + 52, 34);
+
+            if (comfortLv >= 1) {
+                g2.setColor(new Color(245, 247, 250));
+                g2.fillRoundRect(w - 195, 14, 115, 30, 8, 8);
+                g2.setColor(new Color(110, 125, 145));
+                g2.drawRoundRect(w - 195, 14, 115, 30, 8, 8);
+                g2.setFont(new Font("SansSerif", Font.BOLD, 10));
+                g2.drawString("❄ AC Lv." + comfortLv, w - 168, 30);
+                if (!isPowerCut || comfortLv >= 3) {
+                    g2.setColor(new Color(129, 212, 250, 180));
+                    int wave = (animTick / 4) % 10;
+                    g2.drawArc(w - 175, 45 + wave, 30, 10, 180, 180);
+                    g2.drawArc(w - 135, 45 + wave, 30, 10, 180, 180);
                 }
             }
 
-            if (comfortLv >= 1) {
-                g2.setColor(new Color(183, 28, 28, 190));
-                g2.fillRoundRect(42, h / 2 - 45, 65, 90, 10, 10);
-                g2.setColor(new Color(255, 213, 79));
-                g2.drawRoundRect(46, h / 2 - 41, 57, 82, 8, 8);
-            }
-            if (comfortLv >= 2) {
-                drawPlant(g2, 55, 82);
-                drawPlant(g2, 55, h - 38);
-            }
-
-            // 2. Top Wall & Dynamic Time-of-Day Windows
-            g2.setColor(new Color(45, 56, 82));
-            g2.fillRect(0, 0, w, 62);
-            g2.setColor(new Color(255, 213, 79));
-            g2.setFont(new Font("SansSerif", Font.BOLD, 18));
-            g2.drawString("★ " + game.getBusinessName().toUpperCase() + " ★", 22, 38);
-
-            drawWallWindow(g2, w / 2 - 190, 12, 95, 38, period);
-            drawWallWindow(g2, w / 2 + 120, 12, 95, 38, period);
-
-            if (comfortLv >= 1) {
-                g2.setColor(new Color(240, 244, 248));
-                g2.fillRoundRect(w - 190, 12, 110, 28, 8, 8);
-                g2.setColor(new Color(100, 115, 135));
-                g2.setFont(new Font("SansSerif", Font.BOLD, 10));
-                g2.drawString("AC Lv." + comfortLv, w - 165, 26);
-                if (!isPowerCut || comfortLv >= 3) {
-                    g2.setColor(new Color(129, 212, 250, 170));
-                    int wave = (animTick / 4) % 10;
-                    g2.drawArc(w - 170, 40 + wave, 30, 10, 180, 180);
-                    g2.drawArc(w - 130, 40 + wave, 30, 10, 180, 180);
+            int[] lampXs = {w / 2 - 90, w / 2 + 95, w - 165};
+            for (int lx : lampXs) {
+                g2.setColor(new Color(40, 45, 55));
+                g2.fillRect(lx - 1, 64, 3, 14);
+                g2.setColor(new Color(255, 193, 7));
+                g2.fillArc(lx - 11, 74, 22, 14, 0, 180);
+                if (isEveningOrNight && !isPowerCut) {
+                    g2.setColor(new Color(255, 245, 157));
+                    g2.fillOval(lx - 5, 80, 10, 6);
                 }
             }
 
             if (isFestival) {
                 Color[] cols = {Color.RED, Color.YELLOW, Color.CYAN, Color.GREEN, Color.MAGENTA};
-                for (int fx = 240; fx < w - 220; fx += 24) {
+                for (int fx = 280; fx < w - 210; fx += 24) {
                     g2.setColor(cols[(fx / 24) % cols.length]);
-                    g2.fillPolygon(new int[]{fx, fx + 20, fx + 10}, new int[]{62, 62, 78}, 3);
+                    g2.fillPolygon(new int[]{fx, fx + 20, fx + 10}, new int[]{74, 74, 90}, 3);
                 }
             }
 
-            // 3. Entrance Door
-            g2.setColor(new Color(67, 160, 71));
-            g2.fillRoundRect(12, h / 2 - 55, 24, 110, 8, 8);
-            g2.setColor(Color.WHITE);
-            g2.setFont(new Font("SansSerif", Font.BOLD, 11));
-            g2.drawString("IN", 18, h / 2 + 4);
-
-            // 4. Upgraded Shelves
-            drawUpgradedShelf(g2, w / 2 - 150, 95, "PENS & PENCILS", new Color(66, 133, 244), shelfLv);
-            drawUpgradedShelf(g2, w / 2 + 40, 95, "NOTEBOOKS & FILES", new Color(251, 140, 0), shelfLv);
-            drawUpgradedShelf(g2, w / 2 - 150, h - 155, "ART SUPPLIES", new Color(156, 39, 176), shelfLv);
-            drawUpgradedShelf(g2, w / 2 + 40, h - 155, "OFFICE & BAGS", new Color(0, 150, 136), shelfLv);
+            // 5. 3D Display Racks
+            draw3DDisplayRack(g2, w / 2 - 110, 108, "PENS & PENCILS", new Color(41, 121, 255), shelfLv, 0);
+            draw3DDisplayRack(g2, w / 2 + 75, 108, "NOTEBOOKS & FILES", new Color(255, 145, 0), shelfLv, 1);
+            draw3DDisplayRack(g2, w / 2 - 110, h - 162, "ART & COLORS", new Color(170, 0, 255), shelfLv, 2);
+            draw3DDisplayRack(g2, w / 2 + 75, h - 162, "OFFICE & BAGS", new Color(0, 168, 150), shelfLv, 3);
             if (shelfLv >= 2) {
-                drawUpgradedShelf(g2, w / 2 - 55, h / 2 - 28, "VIP DISPLAY", new Color(216, 27, 96), shelfLv);
+                draw3DDisplayRack(g2, w / 2 - 15, h / 2 - 32, "VIP COLLECTION", new Color(216, 27, 96), shelfLv, 4);
             }
 
-            // 5. Cash Counter
-            int counterX = w - 168;
-            int counterY = h / 2 - 75;
-            int counterH = 150 + counterLv * 12;
+            // 6. INSTALLABLE STATIONERY ELECTRONICS & PRINT CORNER (Bottom-Left Indoor)
+            drawElectronicsCorner(g2, 140, h - 165, electronicsLv);
+
+            // 7. Cash Counter & Queue Line
+            int counterX = w - 155;
+            int counterY = h / 2 - 80;
+            int counterH = 160 + counterLv * 12;
+
+            g2.setColor(new Color(255, 193, 7, 150));
+            g2.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, new float[]{8, 6}, 0));
+            g2.drawLine(counterX - 18, h / 2, counterX - 155, h / 2);
+            g2.setStroke(new BasicStroke(1.5f));
+
+            g2.setColor(new Color(0, 0, 0, 45));
+            g2.fillRoundRect(counterX + 6, counterY - (counterLv * 6) + 6, 50, counterH, 14, 14);
+
             Color counterWood = (counterLv == 0) ? new Color(121, 85, 72)
                     : (counterLv == 1 ? new Color(78, 52, 46) : new Color(38, 50, 56));
             g2.setColor(counterWood);
-            g2.fillRoundRect(counterX, counterY - (counterLv * 6), 46, counterH, 12, 12);
-            if (counterLv >= 2) {
-                g2.setColor(new Color(255, 213, 79));
-                g2.drawRoundRect(counterX + 2, counterY - (counterLv * 6) + 2, 42, counterH - 4, 10, 10);
-            }
-            g2.setColor(new Color(255, 235, 59));
-            g2.fillRect(counterX + 9, counterY + 22, 28, 22);
+            g2.fillRoundRect(counterX, counterY - (counterLv * 6), 50, counterH, 14, 14);
+            g2.setColor(counterLv >= 2 ? new Color(255, 213, 79) : new Color(215, 204, 200));
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRoundRect(counterX + 2, counterY - (counterLv * 6) + 2, 46, counterH - 4, 12, 12);
+
+            g2.setColor(new Color(33, 33, 33));
+            g2.fillRoundRect(counterX + 12, counterY + 20, 26, 20, 4, 4);
+            g2.setColor(new Color(100, 221, 23));
+            g2.fillRect(counterX + 15, counterY + 23, 20, 14);
+
+            g2.setColor(new Color(255, 213, 79));
+            g2.fillRoundRect(counterX + 10, counterY + 52, 30, 22, 4, 4);
+            g2.setColor(new Color(60, 60, 60));
+            g2.drawString("POS", counterX + 14, counterY + 67);
+
             if (counterLv >= 1) {
                 g2.setColor(new Color(129, 212, 250));
-                g2.fillRect(counterX + 9, counterY + 95, 28, 22);
+                g2.fillRoundRect(counterX + 12, counterY + 95, 26, 22, 4, 4);
             }
 
-            // 6. Cute Chibi Staff
+            // 8. Passersby, Staff, Customers & Shoplifter
+            for (Passerby pb : passersby) {
+                drawChibiCharacter(g2, 84, (int) pb.y, pb.shirt, pb.hat, "", false, false, pb.phase, false);
+            }
+
             List<Staff> staff = game.getStaffList();
             if (staff.isEmpty()) {
-                drawChibiCharacter(g2, counterX + 72, h / 2, new Color(46, 125, 50), new Color(255, 255, 255), "You", false, 0);
+                drawChibiCharacter(g2, counterX + 74, h / 2, new Color(46, 125, 50), new Color(255, 255, 255), "You", false, false, 0, false);
             } else {
                 for (int i = 0; i < staff.size(); i++) {
-                    drawChibiCharacter(g2, counterX + 72, (h / 2 - 44) + i * 48,
-                            new Color(25, 118, 210), new Color(255, 213, 79), staff.get(i).getName(), false, i * 3);
+                    drawChibiCharacter(g2, counterX + 74, (h / 2 - 44) + i * 48,
+                            new Color(25, 118, 210), new Color(255, 213, 79), staff.get(i).getName(), false, false, i * 3, false);
                 }
             }
 
-            // 7. Cute Chibi Customers
             for (AnimatedCustomer c : activeCustomers) {
                 drawChibiCustomer(g2, c);
             }
 
-            // 8. Evening / Night / Rain / Power-cut Ambient Lighting
+            if (activeThief != null) {
+                drawChibiCharacter(g2, (int) activeThief.x, (int) activeThief.y,
+                        new Color(33, 33, 33), new Color(20, 20, 20), "🦹 THIEF!", false, false, animTick, true);
+            }
+
+            // 9. Rain, Day/Night Tint & Warm Lamp Glows
             if (isRainy) {
-                g2.setColor(new Color(100, 181, 246, 110));
+                g2.setColor(new Color(100, 181, 246, 115));
                 for (RainDrop rd : rainDrops) {
                     g2.drawLine((int) rd.x, (int) rd.y, (int) rd.x - 4, (int) rd.y + 10);
                 }
             }
             if (period.equals("EVENING")) {
-                g2.setColor(new Color(255, 143, 0, 28));
-                g2.fillRect(0, 62, w, h - 62);
+                g2.setColor(new Color(255, 143, 0, 32));
+                g2.fillRect(0, 74, w, h - 74);
             } else if (period.equals("NIGHT")) {
-                g2.setColor(new Color(18, 24, 58, 55));
-                g2.fillRect(0, 62, w, h - 62);
+                g2.setColor(new Color(15, 22, 54, 68));
+                g2.fillRect(0, 74, w, h - 74);
+            }
+            if (isEveningOrNight && !isPowerCut) {
+                for (int lx : lampXs) {
+                    drawWarmGlow(g2, lx, 125, 110);
+                }
+                drawWarmGlow(g2, 72, h / 2 - 82, 75);
+                drawWarmGlow(g2, 72, h / 2 + 82, 75);
             }
             if (isPowerCut) {
                 int darkness = (comfortLv >= 2) ? 55 : 120;
                 g2.setColor(new Color(15, 20, 35, darkness));
-                g2.fillRect(0, 62, w, h - 62);
+                g2.fillRect(0, 74, w, h - 74);
             }
 
-            // 9. Floating Texts
+            // 10. Confetti & Floating Texts
+            for (ConfettiPiece cp : confetti) {
+                g2.setColor(new Color(cp.color.getRed(), cp.color.getGreen(), cp.color.getBlue(),
+                        Math.max(0, Math.min(255, (int) (cp.life * 255)))));
+                g2.fillRect((int) cp.x, (int) cp.y, 8, 5);
+            }
             for (FloatingText ft : floatingTexts) {
                 g2.setFont(new Font("SansSerif", Font.BOLD, 15));
                 g2.setColor(new Color(ft.color.getRed(), ft.color.getGreen(), ft.color.getBlue(),
                         Math.max(0, Math.min(255, (int) (ft.alpha * 255)))));
                 g2.drawString(ft.text, (int) ft.x - 24, (int) ft.y);
             }
+        }
+
+        private void drawElectronicsCorner(Graphics2D g2, int x, int y, int level) {
+            int boxW = 175;
+            int boxH = 96;
+
+            if (level == 0) {
+                // Empty Floor Slot waiting for player to purchase & install!
+                g2.setColor(new Color(255, 255, 255, 90));
+                g2.fillRoundRect(x, y, boxW, boxH, 12, 12);
+                g2.setColor(new Color(110, 120, 140));
+                g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, new float[]{6, 5}, 0));
+                g2.drawRoundRect(x, y, boxW, boxH, 12, 12);
+                g2.setStroke(new BasicStroke(1.5f));
+
+                g2.setFont(new Font("SansSerif", Font.BOLD, 10));
+                g2.setColor(new Color(70, 80, 100));
+                g2.drawString("🖨 ELECTRONICS CORNER", x + 16, y + 34);
+                g2.setFont(new Font("SansSerif", Font.PLAIN, 10));
+                g2.drawString("Empty Space (Not Installed)", x + 22, y + 52);
+                g2.setColor(new Color(142, 36, 170));
+                g2.setFont(new Font("SansSerif", Font.BOLD, 10));
+                g2.drawString("Click to Install (Tk 1,500)", x + 22, y + 70);
+                return;
+            }
+
+            // Installed Service Table & Mat
+            g2.setColor(new Color(0, 0, 0, 40));
+            g2.fillRoundRect(x + 4, y + 5, boxW, boxH, 12, 12);
+            g2.setColor(new Color(55, 71, 79));
+            g2.fillRoundRect(x, y, boxW, boxH, 12, 12);
+            g2.setColor(new Color(0, 229, 255));
+            g2.setStroke(new BasicStroke(1.8f));
+            g2.drawRoundRect(x, y, boxW, boxH, 12, 12);
+
+            g2.setColor(new Color(0, 150, 136));
+            g2.fillRoundRect(x + 6, y + 5, boxW - 12, 15, 6, 6);
+            g2.setColor(Color.WHITE);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 9));
+            g2.drawString("PRINT & TECH ZONE (Lv." + level + ")", x + 14, y + 16);
+
+            // Check if a customer is currently using the machines
+            boolean inUse = false;
+            for (AnimatedCustomer c : activeCustomers) {
+                if (c.isElectronicsVisitor && c.state == 1) {
+                    inUse = true;
+                    break;
+                }
+            }
+
+            // 1. Level 1+: Heavy-Duty Photocopy Machine
+            g2.setColor(new Color(236, 239, 241));
+            g2.fillRoundRect(x + 12, y + 26, 46, 56, 6, 6);
+            g2.setColor(new Color(144, 164, 174));
+            g2.drawRoundRect(x + 12, y + 26, 46, 56, 6, 6);
+            // Glass top + animated green scanner light!
+            g2.setColor(new Color(38, 50, 56));
+            g2.fillRect(x + 16, y + 30, 38, 14);
+            if (inUse && !isPowerCut) {
+                int scanX = x + 18 + (animTick * 3) % 32;
+                g2.setColor(new Color(118, 255, 3));
+                g2.fillRect(scanX, y + 31, 3, 12);
+            }
+            // Paper output tray
+            g2.setColor(Color.WHITE);
+            g2.fillRect(x + 56, y + 48, 10, 14);
+
+            // 2. Level 2+: Color Laser Printer & Flatbed Scanner
+            if (level >= 2) {
+                g2.setColor(new Color(255, 248, 225));
+                g2.fillRoundRect(x + 70, y + 30, 42, 46, 6, 6);
+                g2.setColor(new Color(255, 112, 67));
+                g2.fillRect(x + 74, y + 34, 34, 8);
+                // Printed color page sticking out
+                g2.setColor(Color.WHITE);
+                g2.fillRect(x + 78, y + 66, 24, 14);
+                g2.setColor(new Color(66, 165, 245));
+                g2.fillRect(x + 81, y + 69, 18, 4);
+                g2.setColor(new Color(239, 83, 80));
+                g2.fillRect(x + 81, y + 74, 12, 3);
+            }
+
+            // 3. Level 3: PC Monitor, Laminator & Spiral Binder
+            if (level >= 3) {
+                // Desktop PC Screen
+                g2.setColor(new Color(25, 25, 30));
+                g2.fillRoundRect(x + 120, y + 26, 42, 26, 4, 4);
+                g2.setColor(new Color(64, 196, 255));
+                g2.fillRect(x + 123, y + 29, 36, 18);
+                // Laminator & Spiral Binder
+                g2.setColor(new Color(171, 71, 188));
+                g2.fillRoundRect(x + 120, y + 58, 42, 22, 5, 5);
+                g2.setColor(Color.WHITE);
+                g2.setFont(new Font("SansSerif", Font.BOLD, 8));
+                g2.drawString("BIND/LAM", x + 123, y + 72);
+            }
+        }
+
+        private void drawWarmGlow(Graphics2D g2, int cx, int cy, int radius) {
+            RadialGradientPaint glow = new RadialGradientPaint(
+                    new Point2D.Float(cx, cy), radius,
+                    new float[]{0f, 1f},
+                    new Color[]{new Color(255, 238, 140, 58), new Color(255, 238, 140, 0)}
+            );
+            g2.setPaint(glow);
+            g2.fillOval(cx - radius, cy - radius, radius * 2, radius * 2);
+        }
+
+        private void drawStreetCar(Graphics2D g2, StreetCar sc, boolean headlightsOn) {
+            int cx = 14;
+            int cy = (int) sc.y;
+            g2.setColor(new Color(0, 0, 0, 70));
+            g2.fillRoundRect(cx + 3, cy + 3, 32, 54, 10, 10);
+            g2.setColor(sc.color);
+            g2.fillRoundRect(cx, cy, 32, 54, 10, 10);
+            g2.setColor(new Color(200, 235, 255));
+            g2.fillRoundRect(cx + 4, cy + 10, 24, 12, 4, 4);
+            g2.fillRoundRect(cx + 4, cy + 32, 24, 10, 4, 4);
+            if (headlightsOn) {
+                g2.setColor(new Color(255, 249, 196, 170));
+                int beamY = (sc.vy > 0) ? cy + 54 : cy - 22;
+                g2.fillOval(cx + 2, beamY, 10, 22);
+                g2.fillOval(cx + 20, beamY, 10, 22);
+            }
+        }
+
+        private void drawTree(Graphics2D g2, int x, int y) {
+            g2.setColor(new Color(0, 0, 0, 40));
+            g2.fillOval(x - 16, y - 12, 34, 34);
+            g2.setColor(new Color(56, 142, 60));
+            g2.fillOval(x - 16, y - 16, 32, 32);
+            g2.setColor(new Color(102, 187, 106));
+            g2.fillOval(x - 11, y - 12, 20, 20);
+        }
+
+        private void drawStreetLamp(Graphics2D g2, int x, int y, boolean lit) {
+            g2.setColor(new Color(55, 71, 79));
+            g2.fillOval(x - 4, y - 4, 8, 8);
+            g2.setColor(lit ? new Color(255, 238, 88) : new Color(224, 224, 224));
+            g2.fillOval(x - 6, y - 6, 12, 12);
         }
 
         private void drawWallWindow(Graphics2D g2, int x, int y, int w, int h, String period) {
@@ -882,53 +1378,109 @@ public class ShopLivePanel extends JPanel {
             else sky = new Color(129, 212, 250);
 
             g2.setColor(sky);
-            g2.fillRect(x, y, w, h);
-            if (period.equals("NIGHT") && !isRainy) {
+            g2.fillRoundRect(x, y, w, h, 6, 6);
+            if (!isRainy && !period.equals("NIGHT")) {
+                g2.setColor(new Color(255, 255, 255, 180));
+                g2.fillOval(x + 12, y + 8, 22, 10);
+                g2.fillOval(x + 55, y + 14, 26, 10);
+            } else if (period.equals("NIGHT") && !isRainy) {
                 g2.setColor(new Color(255, 245, 157));
                 g2.fillOval(x + w - 22, y + 6, 10, 10);
             }
-            g2.setColor(Color.WHITE);
-            g2.drawRect(x, y, w, h);
+            g2.setColor(new Color(235, 240, 245));
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRoundRect(x, y, w, h, 6, 6);
             g2.drawLine(x + w / 2, y, x + w / 2, y + h);
         }
 
-        private void drawPlant(Graphics2D g2, int x, int y) {
-            g2.setColor(new Color(161, 102, 47));
-            g2.fillRect(x - 10, y, 20, 16);
-            g2.setColor(new Color(56, 142, 60));
-            g2.fillOval(x - 14, y - 14, 16, 16);
-            g2.fillOval(x - 2, y - 14, 16, 16);
-            g2.fillOval(x - 8, y - 20, 16, 16);
+        private void drawWallPoster(Graphics2D g2, int x, int y) {
+            g2.setColor(new Color(255, 248, 225));
+            g2.fillRect(x, y, 36, 42);
+            g2.setColor(new Color(141, 110, 99));
+            g2.drawRect(x, y, 36, 42);
+            g2.setColor(new Color(239, 83, 80));
+            g2.fillOval(x + 10, y + 8, 16, 16);
+            g2.setColor(new Color(66, 165, 245));
+            g2.fillRect(x + 8, y + 28, 20, 6);
         }
 
-        private void drawUpgradedShelf(Graphics2D g2, int x, int y, String label, Color accent, int level) {
-            int shelfW = 148 + level * 8;
-            int shelfH = 56 + level * 3;
-            g2.setColor(level >= 2 ? new Color(93, 64, 55) : new Color(141, 110, 99));
-            g2.fillRoundRect(x, y, shelfW, shelfH, 10, 10);
-            if (level >= 1) {
-                g2.setColor(new Color(255, 213, 79));
-                g2.drawRoundRect(x, y, shelfW, shelfH, 10, 10);
-            }
-            g2.setColor(accent);
-            g2.fillRect(x + 8, y + 7, shelfW - 16, 10);
-            int itemCount = 4 + level * 3;
-            for (int i = 0; i < itemCount; i++) {
-                int ix = x + 12 + (i * ((shelfW - 24) / itemCount));
-                g2.setColor((i % 2 == 0) ? new Color(255, 245, 157) : new Color(179, 229, 252));
-                g2.fillRect(ix, y + 20, 8, 10);
-            }
+        private void drawWallClock(Graphics2D g2, int cx, int cy) {
             g2.setColor(Color.WHITE);
-            g2.setFont(new Font("SansSerif", Font.BOLD, 10));
-            g2.drawString(label, x + 12, y + shelfH - 9);
+            g2.fillOval(cx - 16, cy - 16, 32, 32);
+            g2.setColor(new Color(45, 56, 82));
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawOval(cx - 16, cy - 16, 32, 32);
+            double angle = (clockMinutes / 60.0) * Math.PI / 6.0;
+            g2.drawLine(cx, cy, cx + (int) (Math.sin(angle) * 10), cy - (int) (Math.cos(angle) * 10));
+            g2.drawLine(cx, cy, cx + 8, cy);
+        }
+
+        private void drawPlant(Graphics2D g2, int x, int y) {
+            g2.setColor(new Color(0, 0, 0, 35));
+            g2.fillOval(x - 12, y + 8, 24, 10);
+            g2.setColor(new Color(183, 110, 52));
+            g2.fillRoundRect(x - 10, y, 20, 16, 4, 4);
+            g2.setColor(new Color(46, 125, 50));
+            g2.fillOval(x - 15, y - 14, 16, 16);
+            g2.fillOval(x - 1, y - 14, 16, 16);
+            g2.setColor(new Color(102, 187, 106));
+            g2.fillOval(x - 8, y - 21, 16, 16);
+        }
+
+        private void draw3DDisplayRack(Graphics2D g2, int x, int y, String label, Color accent, int level, int style) {
+            int shelfW = 156 + level * 8;
+            int shelfH = 62 + level * 3;
+
+            g2.setColor(new Color(0, 0, 0, 42));
+            g2.fillRoundRect(x + 5, y + 6, shelfW, shelfH, 12, 12);
+
+            g2.setColor(level >= 2 ? new Color(78, 52, 46) : new Color(121, 85, 72));
+            g2.fillRoundRect(x, y, shelfW, shelfH, 12, 12);
+            g2.setColor(level >= 1 ? new Color(255, 213, 79) : new Color(161, 136, 127));
+            g2.setStroke(new BasicStroke(1.8f));
+            g2.drawRoundRect(x, y, shelfW, shelfH, 12, 12);
+
+            g2.setColor(accent);
+            g2.fillRoundRect(x + 6, y + 5, shelfW - 12, 13, 6, 6);
+            g2.setColor(Color.WHITE);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 9));
+            g2.drawString(label, x + 12, y + 15);
+
+            g2.setColor(new Color(62, 39, 35));
+            g2.fillRect(x + 8, y + 21, shelfW - 16, shelfH - 27);
+
+            int cols = 5 + level * 2;
+            Color[] itemColors = {
+                new Color(255, 238, 88), new Color(79, 195, 247),
+                new Color(255, 138, 101), new Color(129, 199, 132),
+                new Color(206, 147, 216)
+            };
+            for (int i = 0; i < cols; i++) {
+                int ix = x + 13 + (i * ((shelfW - 26) / cols));
+                g2.setColor(itemColors[(i + style) % itemColors.length]);
+                if (style == 0) {
+                    g2.fillRect(ix, y + 32, 10, 14);
+                    g2.setColor(Color.WHITE);
+                    g2.drawLine(ix + 3, y + 32, ix + 2, y + 25);
+                    g2.drawLine(ix + 7, y + 32, ix + 8, y + 25);
+                } else if (style == 1) {
+                    g2.fillRoundRect(ix, y + 27, 13, 18, 3, 3);
+                    g2.setColor(Color.WHITE);
+                    g2.fillRect(ix + 3, y + 30, 7, 4);
+                } else {
+                    g2.fillRoundRect(ix, y + 26, 14, 19, 5, 5);
+                    g2.setColor(new Color(255, 255, 255, 160));
+                    g2.drawArc(ix + 3, y + 23, 8, 6, 0, 180);
+                }
+            }
         }
 
         private void drawChibiCharacter(Graphics2D g2, int x, int y, Color shirt, Color hat,
-                                        String tag, boolean loyal, int walkPhase) {
+                                        String tag, boolean loyal, boolean hasBag, int walkPhase, boolean isThief) {
             int bob = (int) (Math.sin((animTick + walkPhase) * 0.35) * 3);
             int drawY = y + bob;
 
-            g2.setColor(new Color(0, 0, 0, 45));
+            g2.setColor(new Color(0, 0, 0, 48));
             g2.fillOval(x - 14, y + 12, 28, 9);
 
             if (loyal) {
@@ -948,6 +1500,13 @@ public class ShopLivePanel extends JPanel {
             g2.setStroke(new BasicStroke(1.3f));
             g2.drawRoundRect(x - 11, drawY - 4, 22, 16, 8, 8);
 
+            if (hasBag) {
+                g2.setColor(new Color(255, 112, 67));
+                g2.fillRect(x - 20, drawY + 1, 9, 11);
+                g2.setColor(new Color(255, 213, 79));
+                g2.drawArc(x - 19, drawY - 3, 7, 6, 0, 180);
+            }
+
             g2.setColor(new Color(255, 224, 189));
             g2.fillOval(x - 15, drawY - 28, 30, 27);
             g2.setColor(new Color(35, 30, 45));
@@ -958,20 +1517,28 @@ public class ShopLivePanel extends JPanel {
             g2.setColor(new Color(35, 30, 45));
             g2.drawArc(x - 16, drawY - 30, 32, 17, 0, 180);
 
-            g2.setColor(new Color(25, 25, 35));
+            if (isThief) {
+                g2.setColor(new Color(25, 25, 25));
+                g2.fillRect(x - 13, drawY - 19, 26, 7);
+            }
+
+            g2.setColor(isThief ? Color.WHITE : new Color(25, 25, 35));
             g2.fillOval(x - 8, drawY - 17, 5, 6);
             g2.fillOval(x + 3, drawY - 17, 5, 6);
-            g2.setColor(Color.WHITE);
-            g2.fillOval(x - 7, drawY - 16, 2, 2);
-            g2.fillOval(x + 4, drawY - 16, 2, 2);
+            if (!isThief) {
+                g2.setColor(Color.WHITE);
+                g2.fillOval(x - 7, drawY - 16, 2, 2);
+                g2.fillOval(x + 4, drawY - 16, 2, 2);
+                g2.setColor(new Color(255, 138, 128, 180));
+                g2.fillOval(x - 12, drawY - 11, 5, 3);
+                g2.fillOval(x + 7, drawY - 11, 5, 3);
+            }
 
-            g2.setColor(new Color(255, 138, 128, 180));
-            g2.fillOval(x - 12, drawY - 11, 5, 3);
-            g2.fillOval(x + 7, drawY - 11, 5, 3);
-
-            g2.setColor(new Color(30, 35, 50));
-            g2.setFont(new Font("SansSerif", Font.BOLD, 10));
-            g2.drawString(tag, x - g2.getFontMetrics().stringWidth(tag) / 2, y + 26);
+            if (tag != null && !tag.isEmpty()) {
+                g2.setColor(isThief ? new Color(211, 47, 47) : new Color(30, 35, 50));
+                g2.setFont(new Font("SansSerif", Font.BOLD, 10));
+                g2.drawString(tag, x - g2.getFontMetrics().stringWidth(tag) / 2, y + 26);
+            }
         }
 
         private void drawChibiCustomer(Graphics2D g2, AnimatedCustomer c) {
@@ -990,23 +1557,25 @@ public class ShopLivePanel extends JPanel {
                     hat = new Color(255, 112, 67);
                     break;
             }
-            drawChibiCharacter(g2, (int) c.x, (int) c.y, shirt, hat, c.name, c.loyal, c.phase);
+            drawChibiCharacter(g2, (int) c.x, (int) c.y, shirt, hat, c.name, c.loyal, c.hasShoppingBag, c.phase, false);
 
-            if (c.state == 1 && c.chosenItem != null) {
-                String label = c.chosenItem.getItemName();
-                int bw = Math.max(68, label.length() * 6 + 14);
-                g2.setColor(Color.WHITE);
-                g2.fillRoundRect((int) c.x - bw / 2, (int) c.y - 52, bw, 19, 8, 8);
-                g2.setColor(new Color(60, 70, 90));
-                g2.drawRoundRect((int) c.x - bw / 2, (int) c.y - 52, bw, 19, 8, 8);
-                g2.setFont(new Font("SansSerif", Font.BOLD, 10));
-                g2.drawString(label, (int) c.x - bw / 2 + 7, (int) c.y - 39);
+            if (c.state == 1) {
+                String label = c.isElectronicsVisitor ? "Printing..." : (c.chosenItem != null ? c.chosenItem.getItemName() : "");
+                if (!label.isEmpty()) {
+                    int bw = Math.max(68, label.length() * 6 + 14);
+                    g2.setColor(Color.WHITE);
+                    g2.fillRoundRect((int) c.x - bw / 2, (int) c.y - 52, bw, 19, 8, 8);
+                    g2.setColor(new Color(60, 70, 90));
+                    g2.drawRoundRect((int) c.x - bw / 2, (int) c.y - 52, bw, 19, 8, 8);
+                    g2.setFont(new Font("SansSerif", Font.BOLD, 10));
+                    g2.drawString(label, (int) c.x - bw / 2 + 7, (int) c.y - 39);
+                }
             }
         }
     }
 
     // =====================================================================
-    //  ANIMATED CUSTOMER ENTITY
+    //  ANIMATED ENTITIES
     // =====================================================================
     private class AnimatedCustomer {
         final String name;
@@ -1014,48 +1583,66 @@ public class ShopLivePanel extends JPanel {
         final boolean loyal;
         final double maxTolerance;
         final int phase;
+        final boolean isElectronicsVisitor;
 
-        double x = 35;
+        double x = 114;
         double y;
         double targetX, targetY;
         int state = 0;
         int waitTimer = 0;
+        int serviceTimer = 18;
+        int queueIndex = 0;
 
         Item chosenItem;
         int desiredQty = 1;
         boolean willBuy = false;
+        boolean hasShoppingBag = false;
 
         boolean justArrivedAtShelf = false;
         boolean justReachedCounter = false;
         boolean done = false;
 
-        AnimatedCustomer(Random rnd) {
-            this.name = GameConfig.CUSTOMER_NAMES.get(rnd.nextInt(GameConfig.CUSTOMER_NAMES.size()));
-            int r = rnd.nextInt(100);
-            if (r < 40) { this.type = "Student"; this.maxTolerance = 1.25; }
-            else if (r < 72) { this.type = "Office"; this.maxTolerance = 1.40; }
-            else { this.type = "Artist"; this.maxTolerance = 1.50; }
+        AnimatedCustomer(Random rnd, String presetName, String presetType) {
+            this.name = (presetName != null) ? presetName
+                    : GameConfig.CUSTOMER_NAMES.get(rnd.nextInt(GameConfig.CUSTOMER_NAMES.size()));
+            if (presetType != null) {
+                this.type = presetType;
+                this.maxTolerance = presetType.equals("Student") ? 1.25 : (presetType.equals("Office") ? 1.40 : 1.50);
+            } else {
+                int r = rnd.nextInt(100);
+                if (r < 40) { this.type = "Student"; this.maxTolerance = 1.25; }
+                else if (r < 72) { this.type = "Office"; this.maxTolerance = 1.40; }
+                else { this.type = "Artist"; this.maxTolerance = 1.50; }
+            }
             this.loyal = game.getLoyalty().isActive() && rnd.nextDouble() < 0.30;
             this.phase = rnd.nextInt(20);
 
             int h = Math.max(420, canvas.getHeight());
             int w = Math.max(800, canvas.getWidth());
-            this.y = h / 2.0 + rnd.nextInt(40) - 20;
+            this.y = h / 2.0 + rnd.nextInt(30) - 15;
 
-            int shelfChoice = rnd.nextInt(4);
-            this.targetX = (w / 2.0 - 70) + (shelfChoice % 2) * 180 + rnd.nextInt(36) - 18;
-            this.targetY = (shelfChoice < 2) ? 175 : (h - 180);
+            int eLv = getElectronicsLevel();
+            if (eLv > 0 && rnd.nextInt(100) < (22 + eLv * 8)) {
+                this.isElectronicsVisitor = true;
+                this.targetX = 165 + rnd.nextInt(125);
+                this.targetY = h - 185;
+            } else {
+                this.isElectronicsVisitor = false;
+                int shelfChoice = rnd.nextInt(4);
+                this.targetX = (w / 2.0 - 30) + (shelfChoice % 2) * 185 + rnd.nextInt(36) - 18;
+                this.targetY = (shelfChoice < 2) ? 190 : (h - 185);
+            }
         }
 
         void update() {
             int w = Math.max(800, canvas.getWidth());
             int h = Math.max(420, canvas.getHeight());
-            double speed = 4.5;
+            double speed = 4.4;
 
             if (state == 0) {
                 if (moveTowards(targetX, targetY, speed)) {
                     state = 1;
-                    waitTimer = 24;
+                    waitTimer = isElectronicsVisitor ? Math.max(14, 34 - getElectronicsLevel() * 6) : 22;
                     justArrivedAtShelf = true;
                 }
             } else if (state == 1) {
@@ -1063,23 +1650,27 @@ public class ShopLivePanel extends JPanel {
                 if (waitTimer <= 0) {
                     if (willBuy) {
                         state = 2;
-                        targetX = w - 188;
-                        targetY = h / 2.0 + (random.nextInt(60) - 30);
+                        serviceTimer = 14;
                     } else {
                         state = 3;
-                        targetX = 20;
+                        targetX = 104;
                         targetY = h / 2.0;
                     }
                 }
             } else if (state == 2) {
-                if (moveTowards(targetX, targetY, speed)) {
-                    justReachedCounter = true;
-                    state = 3;
-                    targetX = 20;
-                    targetY = h / 2.0;
+                double qx = (w - 176) - (queueIndex * 32);
+                double qy = (h / 2.0) + ((queueIndex % 2 == 0) ? -6 : 6);
+                if (moveTowards(qx, qy, speed) && queueIndex == 0) {
+                    serviceTimer--;
+                    if (serviceTimer <= 0) {
+                        justReachedCounter = true;
+                        state = 3;
+                        targetX = 104;
+                        targetY = h / 2.0;
+                    }
                 }
             } else if (state == 3) {
-                if (moveTowards(targetX, targetY, speed + 0.8)) {
+                if (moveTowards(targetX, targetY, speed + 0.7)) {
                     done = true;
                 }
             }
@@ -1097,6 +1688,121 @@ public class ShopLivePanel extends JPanel {
             x += (dx / dist) * speed;
             y += (dy / dist) * speed;
             return false;
+        }
+    }
+
+    private static class StreetCar {
+        double y;
+        final double vy;
+        final Color color;
+
+        StreetCar(Random rnd, double startY, double vy) {
+            this.y = startY;
+            this.vy = vy;
+            Color[] colors = {
+                new Color(229, 57, 53), new Color(30, 136, 229),
+                new Color(255, 179, 0), new Color(67, 160, 71),
+                new Color(236, 239, 241)
+            };
+            this.color = colors[rnd.nextInt(colors.length)];
+        }
+    }
+
+    private static class Passerby {
+        final String name;
+        final String type;
+        final Color shirt;
+        final Color hat;
+        final int phase;
+        final boolean wantsToEnter;
+        double y;
+        final double vy;
+
+        Passerby(Random rnd, double startY, double vy, boolean wantsToEnter) {
+            this.name = GameConfig.CUSTOMER_NAMES.get(rnd.nextInt(GameConfig.CUSTOMER_NAMES.size()));
+            int r = rnd.nextInt(3);
+            if (r == 0) {
+                this.type = "Student";
+                this.shirt = new Color(30, 136, 229);
+                this.hat = new Color(255, 213, 79);
+            } else if (r == 1) {
+                this.type = "Office";
+                this.shirt = new Color(67, 160, 71);
+                this.hat = new Color(69, 90, 100);
+            } else {
+                this.type = "Artist";
+                this.shirt = new Color(156, 39, 176);
+                this.hat = new Color(255, 112, 67);
+            }
+            this.phase = rnd.nextInt(20);
+            this.y = startY;
+            this.vy = vy;
+            this.wantsToEnter = wantsToEnter;
+        }
+    }
+
+    private class Shoplifter {
+        double x = 114;
+        double y;
+        double targetX, targetY;
+        int phase = 0;
+        int stealTimer = 25;
+        boolean reachedShelf = false;
+        boolean escaped = false;
+
+        Shoplifter(Random rnd) {
+            int w = Math.max(800, canvas.getWidth());
+            int h = Math.max(420, canvas.getHeight());
+            this.y = h / 2.0;
+            int shelf = rnd.nextInt(4);
+            this.targetX = (w / 2.0 - 30) + (shelf % 2) * 185;
+            this.targetY = (shelf < 2) ? 185 : (h - 180);
+        }
+
+        void update() {
+            int h = Math.max(420, canvas.getHeight());
+            double speed = 3.2;
+            if (phase == 0) {
+                if (moveTowards(targetX, targetY, speed)) {
+                    phase = 1;
+                    reachedShelf = true;
+                }
+            } else if (phase == 1) {
+                stealTimer--;
+                if (stealTimer <= 0) {
+                    phase = 2;
+                    targetX = 104;
+                    targetY = h / 2.0;
+                }
+            } else if (phase == 2) {
+                if (moveTowards(targetX, targetY, speed + 1.0)) {
+                    escaped = true;
+                }
+            }
+        }
+
+        private boolean moveTowards(double tx, double ty, double speed) {
+            double dx = tx - x;
+            double dy = ty - y;
+            double dist = Math.hypot(dx, dy);
+            if (dist <= speed) {
+                x = tx;
+                y = ty;
+                return true;
+            }
+            x += (dx / dist) * speed;
+            y += (dy / dist) * speed;
+            return false;
+        }
+    }
+
+    private static class ConfettiPiece {
+        double x, y, vx, vy;
+        float life = 1.0f;
+        final Color color;
+
+        ConfettiPiece(double x, double y, double vx, double vy, Color color) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.color = color;
         }
     }
 
